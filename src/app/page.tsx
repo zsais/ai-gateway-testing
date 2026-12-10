@@ -1,17 +1,64 @@
+import { Suspense } from 'react';
+import { CatalogPanel } from '@/components/CatalogPanel';
+import { WorkbenchClient } from '@/components/WorkbenchClient';
+import { getAuthTelemetry } from '@/lib/gcp-client';
+import { getLatestAiTelemetry, listRunRecords } from '@/lib/run-store';
+
+function CatalogSkeleton() {
+  return (
+    <div className="h-[620px] animate-pulse rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4">
+      <div className="h-4 w-44 rounded bg-zinc-800" />
+      <div className="mt-3 h-12 rounded-xl bg-zinc-800/70" />
+      <div className="mt-3 space-y-2">
+        <div className="h-16 rounded-xl bg-zinc-800/50" />
+        <div className="h-16 rounded-xl bg-zinc-800/50" />
+        <div className="h-16 rounded-xl bg-zinc-800/50" />
+      </div>
+    </div>
+  );
+}
+
+function WorkbenchSkeleton() {
+  return (
+    <div className="min-h-screen bg-zinc-950 p-6">
+      <div className="mx-auto max-w-[1600px] animate-pulse space-y-5">
+        <div className="h-14 rounded-2xl bg-zinc-900/80" />
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <div className="h-[540px] rounded-2xl bg-zinc-900/60 lg:col-span-3" />
+          <div className="h-[540px] rounded-2xl bg-zinc-900/60 lg:col-span-6" />
+          <div className="h-[540px] rounded-2xl bg-zinc-900/60 lg:col-span-3" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ARCH DECISION: Dynamic run state streams inside <Suspense> while <CatalogPanel />
+// is independently cached via Next.js 16 Cache Components ('use cache' + cacheTag).
+async function DynamicWorkbenchShell() {
+  const [runs, latestAiTelemetry] = await Promise.all([
+    listRunRecords(),
+    getLatestAiTelemetry(),
+  ]);
+
+  return (
+    <WorkbenchClient
+      initialRuns={runs}
+      initialAuthTelemetry={getAuthTelemetry()}
+      initialLatestAiTelemetry={latestAiTelemetry}
+      catalogSlot={
+        <Suspense fallback={<CatalogSkeleton />}>
+          <CatalogPanel />
+        </Suspense>
+      }
+    />
+  );
+}
+
 export default function HomePage() {
   return (
-    <main className="min-h-screen bg-zinc-950 p-8 text-zinc-100">
-      <div className="mx-auto max-w-4xl rounded-xl border border-zinc-800 bg-zinc-900/60 p-6">
-        <span className="inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-300">
-          ContractGuard Scaffold
-        </span>
-        <h1 className="mt-3 text-2xl font-semibold tracking-tight">
-          Enterprise Contract-Matching &amp; Approval Workbench
-        </h1>
-        <p className="mt-2 text-sm text-zinc-400">
-          Next.js 16 with Cache Components and Vercel Workflow DevKit initialized.
-        </p>
-      </div>
-    </main>
+    <Suspense fallback={<WorkbenchSkeleton />}>
+      <DynamicWorkbenchShell />
+    </Suspense>
   );
 }
