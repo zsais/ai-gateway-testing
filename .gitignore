@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+gcp-erp-service/node_modules/
+
+# Next.js & Workflow build outputs
+.next/
+out/
+.workflow/
+.vercel/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# OS & Logs
+.DS_Store
+*.log
+npm-debug.log*
