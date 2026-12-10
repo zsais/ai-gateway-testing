@@ -1,4 +1,4 @@
-import { revalidateTag } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { simulateErpCatalogMutation } from '@/lib/gcp-client';
 
@@ -47,7 +47,10 @@ export async function POST(request: Request) {
     }
   }
 
+  // ARCH DECISION: Trigger Next.js 16 Cache Components tag invalidation plus
+  // route shell revalidation so the cached CatalogPanel refreshes immediately.
   revalidateTag('erp-catalog', 'max');
+  revalidatePath('/');
 
   return NextResponse.json({
     revalidated: true,
