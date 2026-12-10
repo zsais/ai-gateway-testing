@@ -6,6 +6,7 @@ import { withWorkflow } from 'workflow/next';
 // no route segment in this application exports `runtime = 'nodejs'` or `runtime = 'edge'`.
 const nextConfig: NextConfig = {
   cacheComponents: true,
+  partialPrefetching: true,
 };
 
 export default withWorkflow(nextConfig);
