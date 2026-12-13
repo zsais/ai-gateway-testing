@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Play,
   SlidersHorizontal,
-  Shield,
   CheckCircle2,
   XCircle,
   Clock,
@@ -27,6 +26,7 @@ import type {
 } from '@/lib/schemas';
 import { ArchitectureDrawer } from './ArchitectureDrawer';
 import { HitlApprovalCard } from './HitlApprovalCard';
+import { ThemeToggle } from './ThemeToggle';
 
 interface AuthTelemetryClient {
   mode: 'oidc' | 'dev';
@@ -46,32 +46,36 @@ interface WorkbenchClientProps {
 function getRunStatusBadge(status: RunStatus) {
   switch (status) {
     case 'COMPLETED':
-      return 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300';
+      return 'border-[var(--geist-success-border)] bg-[var(--geist-success-bg)] text-[var(--geist-success)]';
     case 'AWAITING_HUMAN_REVIEW':
-      return 'border-amber-500/50 bg-amber-500/15 text-amber-300';
+      return 'border-[var(--geist-warning-border)] bg-[var(--geist-warning-bg)] text-[var(--geist-warning)]';
     case 'FAILED':
-      return 'border-rose-500/40 bg-rose-500/10 text-rose-300';
+      return 'border-[var(--geist-error-border)] bg-[var(--geist-error-bg)] text-[var(--geist-error)]';
     default:
-      return 'border-amber-500/35 bg-amber-500/10 text-amber-200';
+      return 'border-[var(--geist-cyan-border)] bg-[var(--geist-cyan-bg)] text-[var(--geist-cyan-text)]';
   }
 }
 
 function getStepIcon(status: WorkflowStepEvent['status']) {
   switch (status) {
     case 'completed':
-      return <CheckCircle2 className="h-4 w-4 text-emerald-400" />;
+      return <CheckCircle2 className="h-4 w-4 text-[var(--geist-success)]" />;
     case 'running':
-      return <Loader2 className="h-4 w-4 animate-spin text-amber-400" />;
+      return (
+        <Loader2 className="h-4 w-4 animate-spin text-[var(--geist-success)]" />
+      );
     case 'retrying':
-      return <RefreshCw className="h-4 w-4 animate-spin text-amber-400" />;
+      return (
+        <RefreshCw className="h-4 w-4 animate-spin text-[var(--geist-warning)]" />
+      );
     case 'waiting_hitl':
-      return <PauseCircle className="h-4 w-4 text-amber-400" />;
+      return <PauseCircle className="h-4 w-4 text-[var(--geist-warning)]" />;
     case 'failed':
-      return <XCircle className="h-4 w-4 text-rose-400" />;
+      return <XCircle className="h-4 w-4 text-[var(--geist-error)]" />;
     case 'skipped':
-      return <CheckCircle2 className="h-4 w-4 text-zinc-500" />;
+      return <CheckCircle2 className="h-4 w-4 text-[var(--geist-muted)]" />;
     default:
-      return <Clock className="h-4 w-4 text-zinc-600" />;
+      return <Clock className="h-4 w-4 text-[var(--geist-muted)]" />;
   }
 }
 
@@ -138,7 +142,7 @@ export function WorkbenchClient({
     [runs]
   );
 
-  // Poll rapidly while a workflow is actively executing; gentle poll if awaiting HITL
+  // Poll rapidly while a workflow is actively executing
   useEffect(() => {
     if (!hasInFlightRuns) return;
     const timer = setInterval(() => {
@@ -206,180 +210,223 @@ export function WorkbenchClient({
   }
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100">
-      {/* Top Enterprise Header Bar */}
-      <header className="sticky top-0 z-30 border-b border-zinc-800/90 bg-zinc-950/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-3 lg:px-6">
+    <div className="min-h-screen bg-[var(--geist-background)] text-[var(--geist-foreground)]">
+      {/* Sticky Geist Header */}
+      <header className="sticky top-0 z-30 border-b border-[var(--geist-border)] bg-[var(--geist-header-bg)] backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-4xl items-center justify-between gap-4 px-4 sm:px-6">
+          {/* Vercel-style Monochrome Brand Lockup */}
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-400">
-              <Shield className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-semibold tracking-tight text-zinc-100">
-                  ContractGuard
-                </h1>
-                <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-300">
-                  Vercel × GCP Workbench
-                </span>
-              </div>
-              <p className="text-xs text-zinc-400">
-                Enterprise Contract-Matching &amp; Durable HITL Approval Engine
-              </p>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 76 65"
+              className="h-4 w-4 shrink-0 fill-[var(--geist-foreground)]"
+            >
+              <path d="M37.5274 0L75.0548 65H0L37.5274 0Z" />
+            </svg>
+            <span
+              aria-hidden="true"
+              className="text-lg font-light text-[var(--geist-border-strong)] select-none"
+            >
+              /
+            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-semibold tracking-tight text-[var(--geist-foreground)]">
+                ContractGuard
+              </span>
+              <span className="hidden rounded-md border border-[var(--geist-border)] bg-[var(--geist-surface)] px-2 py-0.5 font-mono text-[11px] text-[var(--geist-muted)] sm:inline-block">
+                Vercel × GCP
+              </span>
             </div>
           </div>
 
-          {/* Live Telemetry Strip & Drawer Toggle */}
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-200">
-              <Layers className="h-3 w-3 text-amber-400" />
-              Auth: <strong className="font-mono">{authTelemetry.label}</strong>
-            </span>
-
-            {latestAiTelemetry && (
-              <span className="hidden items-center gap-1.5 rounded-full border border-zinc-700/80 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-300 sm:inline-flex">
-                <Cpu className="h-3 w-3 text-amber-400" />
-                Model:{' '}
-                <code className="font-mono text-amber-300">
-                  {latestAiTelemetry.servedModel}
-                </code>
+          {/* Right Controls: Telemetry, Architecture Drawer, Theme Toggle */}
+          <div className="flex items-center gap-2">
+            <span className="hidden items-center gap-1.5 rounded-md border border-[var(--geist-border)] bg-[var(--geist-surface)] px-2.5 py-1 text-xs text-[var(--geist-muted)] md:inline-flex">
+              <Layers className="h-3.5 w-3.5 text-[var(--geist-success)]" />
+              <span className="font-mono text-[var(--geist-foreground)]">
+                {authTelemetry.label}
               </span>
-            )}
+            </span>
 
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="inline-flex items-center gap-2 rounded-lg border border-amber-500/50 bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-200 transition hover:border-amber-400 hover:bg-amber-500/25"
+              className="inline-flex h-8 items-center gap-2 rounded-lg border border-[var(--geist-border)] bg-[var(--geist-surface-elevated)] px-3 text-xs font-medium text-[var(--geist-foreground)] transition hover:border-[var(--geist-border-strong)] hover:bg-[var(--geist-surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--geist-success)]"
             >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              Architecture &amp; Resilience
+              <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--geist-muted)]" />
+              <span>Architecture &amp; Chaos</span>
               {(simulatePrimaryModelFailure || simulateTransient503) && (
-                <span className="flex h-2 w-2 rounded-full bg-amber-400" />
+                <span className="h-2 w-2 rounded-full bg-[var(--geist-success)]" />
               )}
             </button>
+
+            <ThemeToggle />
           </div>
         </div>
       </header>
 
-      {/* Main 3-Column Enterprise Workbench Grid */}
-      <main className="mx-auto grid max-w-[1600px] grid-cols-1 gap-5 px-4 py-5 lg:grid-cols-12 lg:px-6">
-        {/* LEFT COLUMN: Canned Scenarios & Contract Submission */}
-        <section className="flex flex-col gap-4 lg:col-span-3">
-          <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-4 shadow-xl shadow-black/20">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
-                <FileText className="h-4 w-4 text-amber-400" />
-                Canned Vendor Scenarios
-              </h2>
-              <span className="rounded-full border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-300">
-                Sample Fixtures
-              </span>
-            </div>
+      {/* Main Centered Container (max-w-4xl mx-auto) */}
+      <main className="mx-auto max-w-4xl space-y-8 px-4 py-8 sm:px-6">
+        {/* Page Heading & Live Telemetry Strip */}
+        <section className="flex flex-col justify-between gap-4 border-b border-[var(--geist-border)] pb-6 sm:flex-row sm:items-end">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight text-[var(--geist-foreground)] sm:text-3xl">
+              Contract Reconciliation Workbench
+            </h1>
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[var(--geist-muted)]">
+              Extract vendor pricing through Vercel AI Gateway, validate against
+              the GCP Cloud Run master catalog, and commit durable
+              human-in-the-loop approvals.
+            </p>
+          </div>
 
-            <div className="mt-3 space-y-2">
-              {SAMPLE_CONTRACTS.map((sample) => {
-                const isSelected = selectedScenarioId === sample.id;
-                return (
-                  <button
-                    key={sample.id}
-                    type="button"
-                    onClick={() => handleSelectScenario(sample.id)}
-                    className={`w-full rounded-xl border p-3 text-left transition ${
-                      isSelected
-                        ? 'border-amber-500/60 bg-amber-500/10'
-                        : 'border-zinc-800 bg-zinc-950/60 hover:border-zinc-700'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-zinc-100">
+          {latestAiTelemetry && (
+            <div className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-[var(--geist-border)] bg-[var(--geist-surface)] px-3 py-1.5 text-xs text-[var(--geist-muted)]">
+              <Cpu className="h-3.5 w-3.5 text-[var(--geist-success)]" />
+              <span>Model</span>
+              <code className="font-mono font-medium text-[var(--geist-foreground)]">
+                {latestAiTelemetry.servedModel}
+              </code>
+            </div>
+          )}
+        </section>
+
+        {/* Section 1: Canned Vendor Scenarios & Contract Input */}
+        <section className="rounded-lg border border-[var(--geist-border)] bg-[var(--geist-surface-elevated)] p-6 shadow-[var(--geist-shadow-sm)]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <FileText className="h-4 w-4 text-[var(--geist-success)]" />
+              <h2 className="text-lg font-semibold text-[var(--geist-foreground)]">
+                Vendor Contract Scenarios
+              </h2>
+            </div>
+            <span className="rounded-md border border-[var(--geist-border)] bg-[var(--geist-surface)] px-2 py-0.5 font-mono text-xs text-[var(--geist-muted)]">
+              Sample Fixtures
+            </span>
+          </div>
+
+          {/* Scenario Selector Grid */}
+          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            {SAMPLE_CONTRACTS.map((sample) => {
+              const isSelected = selectedScenarioId === sample.id;
+              return (
+                <button
+                  key={sample.id}
+                  type="button"
+                  onClick={() => handleSelectScenario(sample.id)}
+                  className={`flex flex-col justify-between rounded-lg border p-4 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--geist-success)] ${
+                    isSelected
+                      ? 'border-[var(--geist-foreground)] bg-[var(--geist-surface)] shadow-[var(--geist-shadow-sm)]'
+                      : 'border-[var(--geist-border)] bg-[var(--geist-background)] hover:border-[var(--geist-border-strong)]'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-sm font-semibold text-[var(--geist-foreground)]">
                         {sample.title}
                       </span>
-                      <span
-                        className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium ${
-                          isSelected
-                            ? 'border-amber-400/50 bg-amber-500/20 text-amber-200'
-                            : 'border-amber-500/30 bg-amber-500/10 text-amber-300/90'
-                        }`}
-                      >
-                        {sample.badgeLabel}
-                      </span>
                     </div>
-                    <p className="mt-1 text-[11px] text-zinc-400">
+                    <p className="mt-1.5 text-xs leading-relaxed text-[var(--geist-muted)]">
                       {sample.subtitle}
                     </p>
-                    <p className="mt-1 text-[10px] text-zinc-500">
-                      {sample.expectedPath}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-[var(--geist-border)] pt-2.5">
+                    <span
+                      className={`rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium ${
+                        isSelected
+                          ? 'border-[var(--geist-success-border)] bg-[var(--geist-success-bg)] text-[var(--geist-success)]'
+                          : 'border-[var(--geist-border)] bg-[var(--geist-surface)] text-[var(--geist-muted)]'
+                      }`}
+                    >
+                      {sample.badgeLabel}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
 
-            {/* Raw Contract Textarea */}
-            <div className="mt-4">
-              <div className="flex items-center justify-between">
-                <label
-                  htmlFor="contract-input"
-                  className="text-xs font-medium text-zinc-300"
-                >
-                  Raw Vendor Contract Text
-                </label>
-                <span className="text-[10px] text-zinc-500">
-                  Editable before run
+          {/* Selected scenario expected path */}
+          {(() => {
+            const current = SAMPLE_CONTRACTS.find(
+              (s) => s.id === selectedScenarioId
+            );
+            return current ? (
+              <p className="mt-3 text-xs text-[var(--geist-muted)]">
+                Expected path:{' '}
+                <span className="font-mono text-[var(--geist-foreground)]">
+                  {current.expectedPath}
                 </span>
-              </div>
-              <textarea
-                id="contract-input"
-                rows={10}
-                value={rawContractText}
-                onChange={(e) => setRawContractText(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-zinc-800 bg-zinc-950 p-3 font-mono text-[11px] leading-relaxed text-zinc-200 outline-none transition focus:border-amber-500/60"
-              />
+              </p>
+            ) : null;
+          })()}
+
+          {/* Raw Contract Textarea */}
+          <div className="mt-6">
+            <div className="flex items-center justify-between">
+              <label
+                htmlFor="contract-input"
+                className="text-xs font-medium text-[var(--geist-secondary)]"
+              >
+                Raw Vendor Contract Text
+              </label>
+              <span className="text-xs text-[var(--geist-muted)]">
+                Editable before run
+              </span>
             </div>
+            <textarea
+              id="contract-input"
+              rows={9}
+              value={rawContractText}
+              onChange={(e) => setRawContractText(e.target.value)}
+              className="mt-2 w-full rounded-lg border border-[var(--geist-border)] bg-[var(--geist-background)] p-4 font-mono text-xs leading-relaxed text-[var(--geist-foreground)] outline-none transition focus:border-[var(--geist-foreground)]"
+            />
+          </div>
 
-            {/* Active Chaos Flag Pills */}
-            {(simulatePrimaryModelFailure || simulateTransient503) && (
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {simulatePrimaryModelFailure && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-medium text-amber-300">
-                    <Sparkles className="h-3 w-3" />
-                    Chaos: Primary Model Failover
-                  </span>
-                )}
-                {simulateTransient503 && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-medium text-amber-300">
-                    <RefreshCw className="h-3 w-3" />
-                    Chaos: GCP 503 Retry (2x)
-                  </span>
-                )}
-              </div>
-            )}
+          {/* Active Chaos Flag Pills */}
+          {(simulatePrimaryModelFailure || simulateTransient503) && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              {simulatePrimaryModelFailure && (
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--geist-warning-border)] bg-[var(--geist-warning-bg)] px-2.5 py-1 text-xs font-medium text-[var(--geist-warning)]">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Chaos: Primary Model Failover
+                </span>
+              )}
+              {simulateTransient503 && (
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--geist-warning-border)] bg-[var(--geist-warning-bg)] px-2.5 py-1 text-xs font-medium text-[var(--geist-warning)]">
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Chaos: GCP 503 Retry (2x)
+                </span>
+              )}
+            </div>
+          )}
 
-            {submitError && (
-              <div className="mt-3 flex items-center gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-                <AlertTriangle className="h-4 w-4 shrink-0" />
-                <span>{submitError}</span>
-              </div>
-            )}
+          {submitError && (
+            <div className="mt-4 flex items-center gap-2 rounded-lg border border-[var(--geist-error-border)] bg-[var(--geist-error-bg)] px-4 py-3 text-xs text-[var(--geist-error)]">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <span>{submitError}</span>
+            </div>
+          )}
 
+          <div className="mt-6 flex items-center justify-end">
             <button
               type="button"
               onClick={handleStartReview}
               disabled={isStarting || rawContractText.trim().length < 20}
-              className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-semibold text-zinc-950 shadow-lg shadow-amber-950/30 transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--geist-foreground)] px-5 py-2.5 text-sm font-medium text-[var(--geist-background)] shadow-[var(--geist-shadow-sm)] transition hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--geist-success)] disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
             >
               {isStarting ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                <Play className="h-4 w-4 fill-current" />
+                <Play className="h-3.5 w-3.5 fill-current" />
               )}
               {isStarting ? 'Starting Durable Workflow...' : 'Run Contract Review'}
             </button>
           </div>
         </section>
 
-        {/* CENTER COLUMN: Live Durable Workflow Timeline, Variance Table & HITL Card */}
-        <section className="flex flex-col gap-4 lg:col-span-6">
+        {/* Section 2: Live Durable Workflow Execution & Reconciliation */}
+        <section className="space-y-6">
           {/* Run Switcher Strip */}
           {runs.length > 0 && (
             <div className="flex items-center gap-2 overflow-x-auto pb-1">
@@ -390,17 +437,17 @@ export function WorkbenchClient({
                     key={run.runId}
                     type="button"
                     onClick={() => setSelectedRunId(run.runId)}
-                    className={`flex shrink-0 items-center gap-2 rounded-xl border px-3 py-1.5 text-xs transition ${
+                    className={`flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2 text-xs transition ${
                       isSelected
-                        ? 'border-amber-500/60 bg-amber-500/10 text-amber-200'
-                        : 'border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+                        ? 'border-[var(--geist-foreground)] bg-[var(--geist-surface)] text-[var(--geist-foreground)]'
+                        : 'border-[var(--geist-border)] bg-[var(--geist-background)] text-[var(--geist-muted)] hover:border-[var(--geist-border-strong)] hover:text-[var(--geist-foreground)]'
                     }`}
                   >
-                    <span className="max-w-[160px] truncate font-medium">
+                    <span className="max-w-[180px] truncate font-medium">
                       {run.scenarioTitle}
                     </span>
                     <span
-                      className={`rounded-full border px-1.5 py-0.5 text-[10px] font-mono ${getRunStatusBadge(
+                      className={`rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-medium ${getRunStatusBadge(
                         run.status
                       )}`}
                     >
@@ -415,39 +462,41 @@ export function WorkbenchClient({
           )}
 
           {!activeRun ? (
-            <div className="flex min-h-[540px] flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/30 p-8 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-400">
-                <Play className="h-5 w-5" />
+            <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-[var(--geist-border)] bg-[var(--geist-surface)] px-6 py-12 text-center">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--geist-border)] bg-[var(--geist-surface-elevated)] text-[var(--geist-foreground)] shadow-[var(--geist-shadow-sm)]">
+                <Play className="h-4 w-4" />
               </div>
-              <h2 className="mt-4 text-base font-semibold text-zinc-100">
+              <h2 className="mt-4 text-base font-semibold text-[var(--geist-foreground)]">
                 Ready for Durable Contract Reconciliation
               </h2>
-              <p className="mt-2 max-w-md text-xs leading-relaxed text-zinc-400">
-                Select one of the three canned vendor scenarios on the left and
-                click <strong className="text-amber-300">Run Contract Review</strong>{' '}
-                to execute structured AI Gateway extraction, resilient GCP Cloud
-                Run pricing lookup, and durable Human-in-the-Loop approval.
+              <p className="mt-2 max-w-md text-sm leading-relaxed text-[var(--geist-muted)]">
+                Choose a vendor scenario above and click{' '}
+                <strong className="font-medium text-[var(--geist-foreground)]">
+                  Run Contract Review
+                </strong>{' '}
+                to execute AI Gateway extraction, resilient GCP Cloud Run
+                pricing lookup, and durable Human-in-the-Loop approval.
               </p>
             </div>
           ) : (
-            <div className="space-y-4">
-              {/* Active Run Header & Step Timeline */}
-              <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-4 shadow-xl shadow-black/20">
-                <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="space-y-6">
+              {/* Active Run Header & 5-Stage Durable Step Timeline */}
+              <div className="rounded-lg border border-[var(--geist-border)] bg-[var(--geist-surface-elevated)] p-6 shadow-[var(--geist-shadow-sm)]">
+                <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-sm font-semibold text-zinc-100">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <h2 className="text-lg font-semibold text-[var(--geist-foreground)]">
                         {activeRun.scenarioTitle}
                       </h2>
                       <span
-                        className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${getRunStatusBadge(
+                        className={`rounded-md border px-2 py-0.5 font-mono text-xs font-medium ${getRunStatusBadge(
                           activeRun.status
                         )}`}
                       >
                         {activeRun.status}
                       </span>
                     </div>
-                    <p className="mt-1 font-mono text-[11px] text-zinc-500">
+                    <p className="mt-1.5 font-mono text-xs text-[var(--geist-muted)]">
                       Run ID: {activeRun.runId}
                       {activeRun.extractedContract
                         ? ` · Contract: ${activeRun.extractedContract.contractId}`
@@ -457,18 +506,18 @@ export function WorkbenchClient({
 
                   {/* AI Gateway Telemetry Pill */}
                   {activeRun.aiTelemetry && (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[11px] text-amber-200">
-                        <Cpu className="h-3 w-3 text-amber-400" />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--geist-border)] bg-[var(--geist-surface)] px-2.5 py-1 font-mono text-xs text-[var(--geist-foreground)]">
+                        <Cpu className="h-3.5 w-3.5 text-[var(--geist-success)]" />
                         {activeRun.aiTelemetry.servedModel}
                       </span>
                       {activeRun.aiTelemetry.fallbackTriggered && (
-                        <span className="rounded-full border border-amber-400/60 bg-amber-500/20 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                        <span className="rounded-md border border-[var(--geist-warning-border)] bg-[var(--geist-warning-bg)] px-2 py-1 text-xs font-medium text-[var(--geist-warning)]">
                           AI Gateway Failover
                         </span>
                       )}
                       {typeof activeRun.aiTelemetry.totalTokens === 'number' && (
-                        <span className="rounded-full border border-zinc-700 bg-zinc-950 px-2 py-0.5 font-mono text-[10px] text-zinc-400">
+                        <span className="rounded-md border border-[var(--geist-border)] bg-[var(--geist-background)] px-2 py-1 font-mono text-xs text-[var(--geist-muted)]">
                           {activeRun.aiTelemetry.totalTokens} tok ·{' '}
                           {activeRun.aiTelemetry.latencyMs}ms
                         </span>
@@ -479,13 +528,11 @@ export function WorkbenchClient({
 
                 {/* Error Banner (Strict Fail-Fast) */}
                 {activeRun.status === 'FAILED' && activeRun.errorMessage && (
-                  <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                  <div className="mt-4 flex items-start gap-3 rounded-lg border border-[var(--geist-error-border)] bg-[var(--geist-error-bg)] p-4 text-xs text-[var(--geist-error)]">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                     <div>
-                      <p className="font-semibold text-rose-300">
-                        Workflow Failed Fast
-                      </p>
-                      <p className="mt-0.5 leading-relaxed text-rose-200/90">
+                      <p className="font-semibold">Workflow Failed Fast</p>
+                      <p className="mt-1 leading-relaxed opacity-90">
                         {activeRun.errorMessage}
                       </p>
                     </div>
@@ -493,36 +540,36 @@ export function WorkbenchClient({
                 )}
 
                 {/* 5-Stage Durable Step Timeline */}
-                <ol className="mt-4 space-y-2">
+                <ol className="mt-6 space-y-2.5">
                   {activeRun.steps.map((step, index) => (
                     <li
                       key={step.id}
-                      className={`flex items-start justify-between gap-3 rounded-xl border px-3 py-2.5 text-xs ${
+                      className={`flex items-start justify-between gap-4 rounded-lg border px-4 py-3 text-sm ${
                         step.status === 'waiting_hitl' ||
                         step.status === 'retrying'
-                          ? 'border-amber-500/45 bg-amber-500/10'
+                          ? 'border-[var(--geist-warning-border)] bg-[var(--geist-warning-bg)]'
                           : step.status === 'failed'
-                            ? 'border-rose-500/40 bg-rose-500/10'
-                            : 'border-zinc-800/80 bg-zinc-950/60'
+                            ? 'border-[var(--geist-error-border)] bg-[var(--geist-error-bg)]'
+                            : 'border-[var(--geist-border)] bg-[var(--geist-surface)]'
                       }`}
                     >
-                      <div className="flex items-start gap-2.5">
+                      <div className="flex items-start gap-3">
                         <div className="mt-0.5 shrink-0">
                           {getStepIcon(step.status)}
                         </div>
                         <div>
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-medium text-zinc-100">
+                            <span className="font-medium text-[var(--geist-foreground)]">
                               {index + 1}. {step.label}
                             </span>
                             {step.attempts > 1 && (
-                              <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-300">
+                              <span className="rounded-md border border-[var(--geist-warning-border)] bg-[var(--geist-background)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--geist-warning)]">
                                 Attempt {step.attempts}
                               </span>
                             )}
                           </div>
                           {step.detail && (
-                            <p className="mt-0.5 text-[11px] text-zinc-400">
+                            <p className="mt-1 text-xs leading-relaxed text-[var(--geist-muted)]">
                               {step.detail}
                             </p>
                           )}
@@ -530,7 +577,7 @@ export function WorkbenchClient({
                       </div>
 
                       {typeof step.durationMs === 'number' && (
-                        <span className="shrink-0 font-mono text-[11px] text-zinc-500">
+                        <span className="shrink-0 font-mono text-xs text-[var(--geist-muted)]">
                           {step.durationMs}ms
                         </span>
                       )}
@@ -552,97 +599,100 @@ export function WorkbenchClient({
 
               {/* Line-Item SKU Variance Table */}
               {activeRun.discrepancyReport && (
-                <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-4 shadow-xl shadow-black/20">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="rounded-lg border border-[var(--geist-border)] bg-[var(--geist-surface-elevated)] p-6 shadow-[var(--geist-shadow-sm)]">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h3 className="text-sm font-semibold text-zinc-100">
+                      <h3 className="text-base font-semibold text-[var(--geist-foreground)]">
                         Line-Item Pricing Reconciliation
                       </h3>
-                      <p className="mt-0.5 text-xs text-zinc-400">
+                      <p className="mt-1 text-xs text-[var(--geist-muted)]">
                         {activeRun.extractedContract?.vendorName} ·{' '}
                         {activeRun.extractedContract?.slaSummary}
                       </p>
                     </div>
                     <span
-                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                      className={`rounded-md border px-2.5 py-1 font-mono text-xs font-medium ${
                         activeRun.discrepancyReport.policyOutcome ===
                         'AUTO_APPROVED'
-                          ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                          : 'border-amber-500/50 bg-amber-500/15 text-amber-300'
+                          ? 'border-[var(--geist-success-border)] bg-[var(--geist-success-bg)] text-[var(--geist-success)]'
+                          : 'border-[var(--geist-warning-border)] bg-[var(--geist-warning-bg)] text-[var(--geist-warning)]'
                       }`}
                     >
                       {activeRun.discrepancyReport.policyOutcome}
                     </span>
                   </div>
 
-                  <div className="mt-3 overflow-x-auto">
-                    <table className="w-full border-collapse text-left text-xs">
+                  <div className="mt-4 overflow-x-auto">
+                    <table className="w-full border-collapse text-left text-sm">
                       <thead>
-                        <tr className="border-b border-zinc-800 text-[11px] text-zinc-500">
-                          <th className="py-2 pr-3 font-medium">SKU</th>
-                          <th className="py-2 pr-3 font-medium">Qty</th>
-                          <th className="py-2 pr-3 text-right font-medium">
+                        <tr className="border-b border-[var(--geist-border)] text-xs text-[var(--geist-muted)]">
+                          <th className="py-2.5 pr-4 font-medium">SKU</th>
+                          <th className="py-2.5 pr-4 font-medium">Qty</th>
+                          <th className="py-2.5 pr-4 text-right font-medium">
                             Contract
                           </th>
-                          <th className="py-2 pr-3 text-right font-medium">
+                          <th className="py-2.5 pr-4 text-right font-medium">
                             GCP Master
                           </th>
-                          <th className="py-2 pr-3 text-right font-medium">
+                          <th className="py-2.5 pr-4 text-right font-medium">
                             Variance
                           </th>
-                          <th className="py-2 text-right font-medium">
+                          <th className="py-2.5 text-right font-medium">
                             Policy
                           </th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-zinc-800/70">
+                      <tbody className="divide-y divide-[var(--geist-border)]">
                         {activeRun.discrepancyReport.items.map((item) => (
-                          <tr key={item.sku} className="text-zinc-200">
-                            <td className="py-2.5 pr-3">
-                              <div className="font-mono font-semibold text-amber-300">
+                          <tr
+                            key={item.sku}
+                            className="text-[var(--geist-foreground)]"
+                          >
+                            <td className="py-3 pr-4">
+                              <div className="font-mono text-xs font-semibold text-[var(--geist-success)]">
                                 {item.sku}
                               </div>
-                              <div className="max-w-[200px] truncate text-[11px] text-zinc-500">
+                              <div className="mt-0.5 max-w-[240px] truncate text-xs text-[var(--geist-muted)]">
                                 {item.description}
                               </div>
                             </td>
-                            <td className="py-2.5 pr-3 font-mono text-zinc-400">
+                            <td className="py-3 pr-4 font-mono text-xs text-[var(--geist-muted)]">
                               {item.quantity} {item.uom}
                             </td>
-                            <td className="py-2.5 pr-3 text-right font-mono">
+                            <td className="py-3 pr-4 text-right font-mono text-xs">
                               ${item.contractUnitPrice.toFixed(2)}
                             </td>
-                            <td className="py-2.5 pr-3 text-right font-mono text-zinc-400">
+                            <td className="py-3 pr-4 text-right font-mono text-xs text-[var(--geist-muted)]">
                               {item.catalogUnitPrice !== null
                                 ? `$${item.catalogUnitPrice.toFixed(2)}`
                                 : 'NOT FOUND'}
                             </td>
-                            <td className="py-2.5 pr-3 text-right font-mono">
+                            <td className="py-3 pr-4 text-right font-mono text-xs">
                               {item.variancePct !== null ? (
                                 <span
                                   className={
                                     Math.abs(item.variancePct) > 5
-                                      ? 'font-semibold text-amber-300'
-                                      : 'text-emerald-300'
+                                      ? 'font-semibold text-[var(--geist-warning)]'
+                                      : 'text-[var(--geist-success)]'
                                   }
                                 >
                                   {item.variancePct > 0 ? '+' : ''}
                                   {item.variancePct.toFixed(2)}%
                                 </span>
                               ) : (
-                                <span className="font-semibold text-rose-400">
+                                <span className="font-semibold text-[var(--geist-error)]">
                                   N/A
                                 </span>
                               )}
                             </td>
-                            <td className="py-2.5 text-right">
+                            <td className="py-3 text-right">
                               <span
-                                className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                                className={`inline-flex rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium ${
                                   item.status === 'WITHIN_POLICY'
-                                    ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
+                                    ? 'border-[var(--geist-success-border)] bg-[var(--geist-success-bg)] text-[var(--geist-success)]'
                                     : item.status === 'EXCEEDS_THRESHOLD'
-                                      ? 'border-amber-500/45 bg-amber-500/15 text-amber-300'
-                                      : 'border-rose-500/45 bg-rose-500/15 text-rose-300'
+                                      ? 'border-[var(--geist-warning-border)] bg-[var(--geist-warning-bg)] text-[var(--geist-warning)]'
+                                      : 'border-[var(--geist-error-border)] bg-[var(--geist-error-bg)] text-[var(--geist-error)]'
                                 }`}
                               >
                                 {item.status === 'WITHIN_POLICY'
@@ -662,38 +712,40 @@ export function WorkbenchClient({
 
               {/* Immutable GCP Audit Receipt */}
               {activeRun.auditReceipt && (
-                <div className="rounded-2xl border border-emerald-500/35 bg-emerald-500/5 p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="rounded-lg border border-[var(--geist-success-border)] bg-[var(--geist-success-bg)] p-6 shadow-[var(--geist-shadow-sm)]">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
-                      <Receipt className="h-4 w-4 text-emerald-400" />
-                      <h3 className="text-sm font-semibold text-emerald-200">
+                      <Receipt className="h-4 w-4 text-[var(--geist-success)]" />
+                      <h3 className="text-base font-semibold text-[var(--geist-foreground)]">
                         GCP Compliance Audit Record Committed
                       </h3>
                     </div>
-                    <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-amber-300">
+                    <span className="rounded-md border border-[var(--geist-success-border)] bg-[var(--geist-background)] px-2.5 py-1 font-mono text-xs font-semibold text-[var(--geist-success)]">
                       {activeRun.auditReceipt.auditId}
                     </span>
                   </div>
-                  <div className="mt-2.5 grid gap-2 text-xs text-zinc-300 sm:grid-cols-3">
+                  <div className="mt-4 grid gap-4 text-sm sm:grid-cols-3">
                     <div>
-                      <span className="block text-[10px] text-zinc-500">
+                      <span className="block text-xs text-[var(--geist-muted)]">
                         Final Decision
                       </span>
-                      <span className="font-mono font-semibold text-emerald-300">
+                      <span className="mt-1 block font-mono font-semibold text-[var(--geist-success)]">
                         {activeRun.auditReceipt.decision}
                       </span>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-zinc-500">
+                      <span className="block text-xs text-[var(--geist-muted)]">
                         Recorded Reviewer
                       </span>
-                      <span>{activeRun.auditReceipt.reviewer}</span>
+                      <span className="mt-1 block text-[var(--geist-foreground)]">
+                        {activeRun.auditReceipt.reviewer}
+                      </span>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-zinc-500">
+                      <span className="block text-xs text-[var(--geist-muted)]">
                         Contract Value
                       </span>
-                      <span className="font-mono">
+                      <span className="mt-1 block font-mono text-[var(--geist-foreground)]">
                         $
                         {activeRun.auditReceipt.totalContractValue.toLocaleString(
                           'en-US',
@@ -702,7 +754,7 @@ export function WorkbenchClient({
                       </span>
                     </div>
                   </div>
-                  <p className="mt-2 border-t border-emerald-500/20 pt-2 text-[11px] text-zinc-400">
+                  <p className="mt-4 border-t border-[var(--geist-success-border)] pt-3 text-xs leading-relaxed text-[var(--geist-secondary)]">
                     Audit Note: {activeRun.auditReceipt.note}
                   </p>
                 </div>
@@ -711,8 +763,8 @@ export function WorkbenchClient({
           )}
         </section>
 
-        {/* RIGHT COLUMN: Cached GCP Master Catalog Panel ('use cache' Server Component) */}
-        <section className="lg:col-span-3">{catalogSlot}</section>
+        {/* Section 3: Cached GCP Master Catalog Panel ('use cache' Server Component) */}
+        {catalogSlot}
       </main>
 
       {/* Slide-over Architecture & Resilience Drawer */}

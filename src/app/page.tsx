@@ -7,13 +7,13 @@ import { getLatestAiTelemetry, listRunRecords } from '@/lib/run-store';
 
 function CatalogSkeleton() {
   return (
-    <div className="h-[620px] animate-pulse rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4">
-      <div className="h-4 w-44 rounded bg-zinc-800" />
-      <div className="mt-3 h-12 rounded-xl bg-zinc-800/70" />
-      <div className="mt-3 space-y-2">
-        <div className="h-16 rounded-xl bg-zinc-800/50" />
-        <div className="h-16 rounded-xl bg-zinc-800/50" />
-        <div className="h-16 rounded-xl bg-zinc-800/50" />
+    <div className="animate-pulse rounded-lg border border-[var(--geist-border)] bg-[var(--geist-surface-elevated)] p-6">
+      <div className="h-5 w-52 rounded bg-[var(--geist-surface)]" />
+      <div className="mt-4 h-16 rounded-lg bg-[var(--geist-surface)]" />
+      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="h-28 rounded-lg bg-[var(--geist-surface)]" />
+        <div className="h-28 rounded-lg bg-[var(--geist-surface)]" />
+        <div className="h-28 rounded-lg bg-[var(--geist-surface)]" />
       </div>
     </div>
   );
@@ -21,14 +21,15 @@ function CatalogSkeleton() {
 
 function WorkbenchSkeleton() {
   return (
-    <div className="min-h-screen bg-zinc-950 p-6">
-      <div className="mx-auto max-w-[1600px] animate-pulse space-y-5">
-        <div className="h-14 rounded-2xl bg-zinc-900/80" />
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          <div className="h-[540px] rounded-2xl bg-zinc-900/60 lg:col-span-3" />
-          <div className="h-[540px] rounded-2xl bg-zinc-900/60 lg:col-span-6" />
-          <div className="h-[540px] rounded-2xl bg-zinc-900/60 lg:col-span-3" />
+    <div className="min-h-screen bg-[var(--geist-background)]">
+      <div className="h-16 border-b border-[var(--geist-border)] bg-[var(--geist-surface)]" />
+      <div className="mx-auto max-w-4xl animate-pulse space-y-8 px-4 py-8 sm:px-6">
+        <div className="space-y-3 border-b border-[var(--geist-border)] pb-6">
+          <div className="h-8 w-80 rounded bg-[var(--geist-surface)]" />
+          <div className="h-4 w-96 rounded bg-[var(--geist-surface)]" />
         </div>
+        <div className="h-80 rounded-lg border border-[var(--geist-border)] bg-[var(--geist-surface)]" />
+        <div className="h-52 rounded-lg border border-[var(--geist-border)] bg-[var(--geist-surface)]" />
       </div>
     </div>
   );

@@ -61,13 +61,13 @@ export function CatalogRevalidateButton({
   const busy = isCalling || isPending;
 
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-2">
       <button
         type="button"
         onClick={handleRevalidate}
         disabled={busy}
-        className={`inline-flex w-full items-center justify-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 font-medium text-amber-300 transition hover:border-amber-400/70 hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-60 ${
-          compact ? 'px-3 py-1.5 text-xs' : 'px-3.5 py-2 text-xs'
+        className={`inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[var(--geist-border)] bg-[var(--geist-surface-elevated)] font-medium text-[var(--geist-foreground)] shadow-[var(--geist-shadow-sm)] transition hover:border-[var(--geist-foreground)] hover:bg-[var(--geist-surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--geist-success)] disabled:cursor-not-allowed disabled:opacity-50 ${
+          compact ? 'px-4 py-2 text-xs' : 'px-4 py-2.5 text-sm'
         }`}
       >
         <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
@@ -77,13 +77,16 @@ export function CatalogRevalidateButton({
       </button>
 
       {feedback && (
-        <p className="flex items-center gap-1.5 text-[11px] text-amber-300/90">
+        <p className="flex items-center gap-1.5 text-xs text-[var(--geist-success)]">
           <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-          <span>{feedback} — Next.js served fresh &apos;use cache&apos; snapshot</span>
+          <span>
+            {feedback} — Next.js served fresh{' '}
+            <code className="font-mono">&apos;use cache&apos;</code> snapshot
+          </span>
         </p>
       )}
       {error && (
-        <p className="flex items-center gap-1.5 text-[11px] text-rose-400">
+        <p className="flex items-center gap-1.5 text-xs text-[var(--geist-error)]">
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
           <span>{error}</span>
         </p>

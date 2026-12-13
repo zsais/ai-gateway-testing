@@ -1,37 +1,147 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme inline {
-  --font-sans: "Google Sans", "Google Sans Flex", "Product Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "Google Sans Code", "Google Sans Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-sans: "Geist", "Geist Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --color-geist-background: var(--geist-background);
+  --color-geist-foreground: var(--geist-foreground);
+  --color-geist-success: var(--geist-success);
+  --color-geist-cyan: var(--geist-cyan);
+  --color-geist-muted: var(--geist-muted);
+  --color-geist-border: var(--geist-border);
 }
 
 :root {
+  color-scheme: light;
+
+  /* Core Geist Tokens (Light) */
+  --geist-background: #ffffff;
+  --geist-foreground: #000000;
+  --geist-success: #0070f3;
+  --geist-cyan: #79ffe1;
+  --geist-muted: #666666;
+  --geist-border: #eaeaea;
+
+  /* Extended Semantic Geist Tokens (Light) */
+  --geist-surface: #fafafa;
+  --geist-surface-elevated: #ffffff;
+  --geist-surface-hover: #f5f5f5;
+  --geist-border-strong: #cccccc;
+  --geist-secondary: #444444;
+  --geist-header-bg: rgba(255, 255, 255, 0.82);
+  --geist-backdrop: rgba(0, 0, 0, 0.42);
+
+  /* Semantic State Tokens (Light) */
+  --geist-success-bg: rgba(0, 112, 243, 0.08);
+  --geist-success-border: rgba(0, 112, 243, 0.28);
+  --geist-on-accent: #ffffff;
+  --geist-cyan-text: #0070f3;
+  --geist-cyan-bg: rgba(121, 255, 225, 0.28);
+  --geist-cyan-border: rgba(0, 112, 243, 0.25);
+
+  --geist-warning: #b45309;
+  --geist-warning-bg: rgba(245, 166, 35, 0.1);
+  --geist-warning-border: rgba(217, 119, 6, 0.32);
+
+  --geist-error: #d90000;
+  --geist-error-bg: rgba(238, 0, 0, 0.06);
+  --geist-error-border: rgba(238, 0, 0, 0.24);
+
+  /* Elevation & Shape */
+  --geist-shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.04);
+  --geist-shadow-md: 0 8px 30px rgba(0, 0, 0, 0.08);
+  --geist-radius: 8px;
+}
+
+.dark {
   color-scheme: dark;
+
+  /* Core Geist Tokens (Dark) */
+  --geist-background: #000000;
+  --geist-foreground: #ffffff;
+  --geist-success: #0070f3;
+  --geist-cyan: #79ffe1;
+  --geist-muted: #888888;
+  --geist-border: #333333;
+
+  /* Extended Semantic Geist Tokens (Dark) */
+  --geist-surface: #0a0a0a;
+  --geist-surface-elevated: #111111;
+  --geist-surface-hover: #171717;
+  --geist-border-strong: #444444;
+  --geist-secondary: #a1a1a1;
+  --geist-header-bg: rgba(0, 0, 0, 0.82);
+  --geist-backdrop: rgba(0, 0, 0, 0.72);
+
+  /* Semantic State Tokens (Dark) */
+  --geist-success-bg: rgba(0, 112, 243, 0.16);
+  --geist-success-border: rgba(0, 112, 243, 0.42);
+  --geist-on-accent: #ffffff;
+  --geist-cyan-text: #79ffe1;
+  --geist-cyan-bg: rgba(121, 255, 225, 0.1);
+  --geist-cyan-border: rgba(121, 255, 225, 0.3);
+
+  --geist-warning: #f5a623;
+  --geist-warning-bg: rgba(245, 166, 35, 0.12);
+  --geist-warning-border: rgba(245, 166, 35, 0.36);
+
+  --geist-error: #ff4d4d;
+  --geist-error-bg: rgba(255, 77, 77, 0.12);
+  --geist-error-border: rgba(255, 77, 77, 0.35);
+
+  /* Elevation & Shape */
+  --geist-shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.45);
+  --geist-shadow-md: 0 8px 30px rgba(0, 0, 0, 0.72);
+  --geist-radius: 8px;
 }
 
-body {
-  background-color: #09090b;
-  color: #f4f4f5;
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+@layer base {
+  html {
+    background-color: var(--geist-background);
+    color: var(--geist-foreground);
+  }
+
+  body {
+    background-color: var(--geist-background);
+    color: var(--geist-foreground);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+  }
+
+  ::selection {
+    background-color: var(--geist-cyan);
+    color: #000000;
+  }
 }
 
-/* Custom subtle scrollbars for enterprise workbench panels */
+/* Subtle theme-aware scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #09090b;
+  background: var(--geist-background);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #27272a;
+  background: var(--geist-border);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #3f3f46;
+  background: var(--geist-muted);
 }

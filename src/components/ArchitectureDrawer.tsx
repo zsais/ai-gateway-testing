@@ -59,19 +59,24 @@ export function ArchitectureDrawer({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/65 backdrop-blur-xs">
-      <div className="flex h-full w-full max-w-md flex-col border-l border-zinc-800 bg-zinc-950 p-5 shadow-2xl">
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-[var(--geist-backdrop)] backdrop-blur-xs"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Architecture and Resilience Drawer"
+    >
+      <div className="flex h-full w-full max-w-md flex-col border-l border-[var(--geist-border)] bg-[var(--geist-background)] p-6 shadow-[var(--geist-shadow-md)]">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-zinc-800 pb-4">
+        <div className="flex items-start justify-between gap-4 border-b border-[var(--geist-border)] pb-4">
           <div>
-            <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-300">
-              <Flame className="h-3 w-3" />
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--geist-border)] bg-[var(--geist-surface)] px-2 py-0.5 text-xs font-medium text-[var(--geist-muted)]">
+              <Flame className="h-3 w-3 text-[var(--geist-success)]" />
               Resilience &amp; Chaos Controls
             </span>
-            <h2 className="mt-2 text-base font-semibold tracking-tight text-zinc-100">
-              Architecture &amp; Resilience Drawer
+            <h2 className="mt-2.5 text-lg font-semibold text-[var(--geist-foreground)]">
+              Architecture &amp; Resilience
             </h2>
-            <p className="mt-0.5 text-xs text-zinc-400">
+            <p className="mt-1 text-xs leading-relaxed text-[var(--geist-muted)]">
               Inject live AI Gateway failover, transient GCP 503 retries, and
               explicit Cache Components revalidation.
             </p>
@@ -80,35 +85,37 @@ export function ArchitectureDrawer({
             type="button"
             onClick={onClose}
             aria-label="Close Architecture Drawer"
-            className="rounded-lg border border-zinc-800 bg-zinc-900 p-1.5 text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-100"
+            className="rounded-lg border border-[var(--geist-border)] bg-[var(--geist-surface-elevated)] p-2 text-[var(--geist-muted)] transition hover:border-[var(--geist-border-strong)] hover:text-[var(--geist-foreground)]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="mt-4 flex-1 space-y-5 overflow-y-auto pr-1">
+        <div className="mt-6 flex-1 space-y-6 overflow-y-auto pr-1">
           {/* Chaos Toggles */}
           <section className="space-y-3">
-            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+            <h3 className="text-xs font-semibold text-[var(--geist-foreground)]">
               Live Chaos Injection
             </h3>
 
-            <label className="flex cursor-pointer items-start justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-900/70 p-3.5 transition hover:border-amber-500/40">
+            <label className="flex cursor-pointer items-start justify-between gap-4 rounded-lg border border-[var(--geist-border)] bg-[var(--geist-surface)] p-4 transition hover:border-[var(--geist-border-strong)]">
               <div>
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-100">
-                  <Sparkles className="h-3.5 w-3.5 text-amber-400" />
+                <div className="flex items-center gap-1.5 text-sm font-medium text-[var(--geist-foreground)]">
+                  <Sparkles className="h-3.5 w-3.5 text-[var(--geist-success)]" />
                   Simulate Primary Model Failure
                 </div>
-                <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
+                <p className="mt-1.5 text-xs leading-relaxed text-[var(--geist-muted)]">
                   Routes Step 1 to an invalid primary model string so{' '}
-                  <span className="text-amber-300">Vercel AI Gateway</span>{' '}
+                  <span className="font-medium text-[var(--geist-foreground)]">
+                    Vercel AI Gateway
+                  </span>{' '}
                   automatically fails over to{' '}
-                  <code className="font-mono text-zinc-300">
+                  <code className="font-mono text-[var(--geist-foreground)]">
                     anthropic/claude-sonnet-4.5
                   </code>{' '}
                   or{' '}
-                  <code className="font-mono text-zinc-300">
+                  <code className="font-mono text-[var(--geist-foreground)]">
                     openai/gpt-5-nano
                   </code>
                   .
@@ -118,22 +125,26 @@ export function ArchitectureDrawer({
                 type="checkbox"
                 checked={simulatePrimaryModelFailure}
                 onChange={(e) => onTogglePrimaryModelFailure(e.target.checked)}
-                className="mt-1 h-4 w-4 accent-amber-500"
+                className="mt-1 h-4 w-4 accent-[var(--geist-success)]"
               />
             </label>
 
-            <label className="flex cursor-pointer items-start justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-900/70 p-3.5 transition hover:border-amber-500/40">
+            <label className="flex cursor-pointer items-start justify-between gap-4 rounded-lg border border-[var(--geist-border)] bg-[var(--geist-surface)] p-4 transition hover:border-[var(--geist-border-strong)]">
               <div>
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-100">
-                  <Server className="h-3.5 w-3.5 text-amber-400" />
+                <div className="flex items-center gap-1.5 text-sm font-medium text-[var(--geist-foreground)]">
+                  <Server className="h-3.5 w-3.5 text-[var(--geist-success)]" />
                   Simulate Transient ERP 503
                 </div>
-                <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
+                <p className="mt-1.5 text-xs leading-relaxed text-[var(--geist-muted)]">
                   Instructs the GCP Cloud Run stub to return HTTP{' '}
-                  <code className="font-mono text-amber-300">503</code> on
-                  attempts 1 &amp; 2, then{' '}
-                  <code className="font-mono text-emerald-300">200 OK</code> on
-                  attempt 3. Tests durable step retry without re-running LLM
+                  <code className="font-mono text-[var(--geist-warning)]">
+                    503
+                  </code>{' '}
+                  on attempts 1 &amp; 2, then{' '}
+                  <code className="font-mono text-[var(--geist-success)]">
+                    200 OK
+                  </code>{' '}
+                  on attempt 3. Tests durable step retry without re-running LLM
                   extraction.
                 </p>
               </div>
@@ -141,51 +152,51 @@ export function ArchitectureDrawer({
                 type="checkbox"
                 checked={simulateTransient503}
                 onChange={(e) => onToggleTransient503(e.target.checked)}
-                className="mt-1 h-4 w-4 accent-amber-500"
+                className="mt-1 h-4 w-4 accent-[var(--geist-success)]"
               />
             </label>
           </section>
 
           {/* Telemetry Badges */}
-          <section className="space-y-2.5">
-            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+          <section className="space-y-3">
+            <h3 className="text-xs font-semibold text-[var(--geist-foreground)]">
               Cross-Cloud Telemetry
             </h3>
 
-            <div className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-900/60 p-3.5 text-xs">
+            <div className="space-y-3 rounded-lg border border-[var(--geist-border)] bg-[var(--geist-surface)] p-4 text-xs">
               <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 text-zinc-400">
-                  <ShieldCheck className="h-3.5 w-3.5 text-amber-400" />
+                <span className="flex items-center gap-1.5 text-[var(--geist-muted)]">
+                  <ShieldCheck className="h-3.5 w-3.5 text-[var(--geist-success)]" />
                   Auth Mode
                 </span>
-                <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-amber-300">
+                <span className="rounded-md border border-[var(--geist-border)] bg-[var(--geist-surface-elevated)] px-2 py-0.5 font-mono text-xs font-medium text-[var(--geist-foreground)]">
                   {authTelemetry.label}
                 </span>
               </div>
 
               <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 text-zinc-400">
-                  <Cpu className="h-3.5 w-3.5 text-amber-400" />
+                <span className="flex items-center gap-1.5 text-[var(--geist-muted)]">
+                  <Cpu className="h-3.5 w-3.5 text-[var(--geist-success)]" />
                   Last AI Model Served
                 </span>
-                <span className="max-w-[200px] truncate font-mono text-[11px] text-zinc-200">
+                <span className="max-w-[200px] truncate font-mono text-xs text-[var(--geist-foreground)]">
                   {latestAiTelemetry?.servedModel || 'No runs yet'}
                 </span>
               </div>
 
               <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 text-zinc-400">
-                  <Clock className="h-3.5 w-3.5 text-amber-400" />
+                <span className="flex items-center gap-1.5 text-[var(--geist-muted)]">
+                  <Clock className="h-3.5 w-3.5 text-[var(--geist-success)]" />
                   Catalog Cache Timestamp
                 </span>
-                <span className="font-mono text-[11px] text-amber-200">
+                <span className="font-mono text-xs text-[var(--geist-foreground)]">
                   {catalogTimestamp}
                 </span>
               </div>
 
-              <div className="border-t border-zinc-800/80 pt-2 text-[11px] text-zinc-500">
+              <div className="border-t border-[var(--geist-border)] pt-3 text-xs text-[var(--geist-muted)]">
                 GCP ERP Endpoint:{' '}
-                <code className="font-mono text-zinc-300">
+                <code className="break-all font-mono text-[var(--geist-foreground)]">
                   {authTelemetry.targetUrl}
                 </code>
               </div>
@@ -193,29 +204,35 @@ export function ArchitectureDrawer({
           </section>
 
           {/* Cache Bust Action */}
-          <section className="space-y-2">
-            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+          <section className="space-y-3">
+            <h3 className="text-xs font-semibold text-[var(--geist-foreground)]">
               On-Demand Cache Bust
             </h3>
             <CatalogRevalidateButton compact />
           </section>
 
           {/* Enterprise Boundary Summary */}
-          <section className="rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-3.5">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
-              <ArrowRightLeft className="h-3.5 w-3.5 text-amber-400" />
+          <section className="rounded-lg border border-[var(--geist-border)] bg-[var(--geist-surface)] p-4">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--geist-foreground)]">
+              <ArrowRightLeft className="h-3.5 w-3.5 text-[var(--geist-success)]" />
               Vercel × GCP Architectural Boundary
             </div>
-            <ul className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-zinc-400">
+            <ul className="mt-2.5 space-y-2 text-xs leading-relaxed text-[var(--geist-muted)]">
               <li>
-                <strong className="text-amber-300">Vercel Layer:</strong>{' '}
+                <strong className="font-medium text-[var(--geist-foreground)]">
+                  Vercel Layer:
+                </strong>{' '}
                 Next.js 16 App Router UI,{' '}
-                <code className="font-mono">&apos;use cache&apos;</code> catalog
-                acceleration, AI Gateway failover, durable Workflows + HITL
-                hooks, and OIDC identity tokens.
+                <code className="font-mono text-[var(--geist-foreground)]">
+                  &apos;use cache&apos;
+                </code>{' '}
+                catalog acceleration, AI Gateway failover, durable Workflows +
+                HITL hooks, and OIDC identity tokens.
               </li>
               <li>
-                <strong className="text-zinc-200">GCP System of Record:</strong>{' '}
+                <strong className="font-medium text-[var(--geist-foreground)]">
+                  GCP System of Record:
+                </strong>{' '}
                 Cloud Run ERP Master Pricing Catalog &amp; immutable Compliance
                 Audit Ledger behind IAM / Workload Identity Federation.
               </li>

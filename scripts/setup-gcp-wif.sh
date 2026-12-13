@@ -62,13 +62,19 @@ gcloud run deploy "${SERVICE_NAME}" \
   --quiet
 
 SERVICE_URL="$(gcloud run services describe "${SERVICE_NAME}" --project="${PROJECT_ID}" --region="${REGION}" --format='value(status.url)' --quiet)"
-echo "==> Cloud Run Service URL: ${SERVICE_URL}"
+DETERMINISTIC_URL="https://${SERVICE_NAME}-${PROJECT_NUMBER}.${REGION}.run.app"
+if [[ "${SERVICE_URL}" == "${DETERMINISTIC_URL}" ]]; then
+  EXPECTED_AUDIENCE_VALUE="${SERVICE_URL}"
+else
+  EXPECTED_AUDIENCE_VALUE="${DETERMINISTIC_URL};${SERVICE_URL}"
+fi
+echo "==> Cloud Run Service URLs: ${DETERMINISTIC_URL} | ${SERVICE_URL}"
 
-echo "==> Pinning in-container EXPECTED_AUDIENCE to ${SERVICE_URL}..."
+echo "==> Pinning in-container EXPECTED_AUDIENCE to ${EXPECTED_AUDIENCE_VALUE}..."
 gcloud run services update "${SERVICE_NAME}" \
   --project="${PROJECT_ID}" \
   --region="${REGION}" \
-  --update-env-vars="EXPECTED_AUDIENCE=${SERVICE_URL}" \
+  --update-env-vars="EXPECTED_AUDIENCE=${EXPECTED_AUDIENCE_VALUE}" \
   --quiet
 
 echo "==> Granting roles/run.invoker exclusively to ${INVOKER_SA_EMAIL}..."
@@ -115,7 +121,7 @@ gcloud iam service-accounts add-iam-policy-binding "${INVOKER_SA_EMAIL}" \
 
 echo ""
 echo "==> Done! Configure these values in your Vercel project (${VERCEL_PROJECT_NAME}):"
-echo "  GCP_ERP_BASE_URL=${SERVICE_URL}"
+echo "  GCP_ERP_BASE_URL=${DETERMINISTIC_URL}"
 echo "  GCP_AUTH_MODE=oidc"
 echo "  GCP_PROJECT_NUMBER=${PROJECT_NUMBER}"
 echo "  GCP_WIF_POOL_ID=${WIF_POOL_ID}"

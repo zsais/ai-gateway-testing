@@ -22,3 +22,6 @@ next-env.d.ts
 *.log
 npm-debug.log*
 /.swc
+
+# Local planning notes
+SPEC.md

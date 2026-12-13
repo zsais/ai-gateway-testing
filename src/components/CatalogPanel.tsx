@@ -92,80 +92,102 @@ export async function CatalogPanel() {
   const snapshot = await getCachedCatalogSnapshot();
 
   return (
-    <aside
+    <section
       data-catalog-fetched-at={snapshot.fetchedAt}
-      className="flex h-full flex-col rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-4 shadow-xl shadow-black/20"
+      className="rounded-lg border border-[var(--geist-border)] bg-[var(--geist-surface-elevated)] p-6 shadow-[var(--geist-shadow-sm)]"
     >
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <Database className="h-4 w-4 text-amber-400" />
-            <h2 className="text-sm font-semibold tracking-tight text-zinc-100">
+            <Database className="h-4 w-4 text-[var(--geist-success)]" />
+            <h2 className="text-lg font-semibold text-[var(--geist-foreground)]">
               GCP Master Pricing Catalog
             </h2>
           </div>
-          <p className="mt-1 text-xs text-zinc-400">
-            System of record hosted on Google Cloud Run.
+          <p className="mt-1 text-sm text-[var(--geist-muted)]">
+            System of record hosted on Google Cloud Run and cached at the Vercel
+            edge.
           </p>
         </div>
-        <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-300">
-          <Layers className="h-3 w-3" />
-          Cached via &apos;use cache&apos;
+        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[var(--geist-cyan-border)] bg-[var(--geist-cyan-bg)] px-2.5 py-1 font-mono text-xs font-medium text-[var(--geist-cyan-text)]">
+          <Layers className="h-3.5 w-3.5" />
+          &apos;use cache&apos;
         </span>
       </div>
 
       {/* Cache Telemetry Strip */}
-      <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl border border-zinc-800 bg-zinc-950/70 p-2.5 text-[11px]">
+      <div className="mt-6 grid grid-cols-1 gap-4 rounded-lg border border-[var(--geist-border)] bg-[var(--geist-surface)] p-4 sm:grid-cols-4">
         <div>
-          <span className="flex items-center gap-1 text-zinc-500">
-            <Clock className="h-3 w-3 text-amber-400/80" />
-            Cached At (fetchedAt)
+          <span className="flex items-center gap-1.5 text-xs text-[var(--geist-muted)]">
+            <Clock className="h-3.5 w-3.5" />
+            Cached At
           </span>
           <p
             data-testid="catalog-fetched-at"
-            className="mt-0.5 font-mono text-[11px] font-medium text-amber-200"
+            className="mt-1 font-mono text-xs font-medium text-[var(--geist-foreground)]"
           >
             {formatUtcTime(snapshot.fetchedAt)}
           </p>
         </div>
         <div>
-          <span className="flex items-center gap-1 text-zinc-500">
-            <Cloud className="h-3 w-3 text-amber-400/80" />
-            ERP Catalog Version
+          <span className="flex items-center gap-1.5 text-xs text-[var(--geist-muted)]">
+            <Cloud className="h-3.5 w-3.5" />
+            ERP Version
           </span>
-          <p className="mt-0.5 font-mono text-[11px] font-medium text-zinc-200">
+          <p className="mt-1 font-mono text-xs font-medium text-[var(--geist-foreground)]">
             {snapshot.source === 'gcp-live'
               ? `v${snapshot.catalogVersion} · Live GCP`
               : 'Waiting for GCP Stub'}
           </p>
         </div>
+        <div>
+          <span className="block text-xs text-[var(--geist-muted)]">
+            Cache Tag
+          </span>
+          <p className="mt-1 font-mono text-xs font-medium text-[var(--geist-success)]">
+            erp-catalog
+          </p>
+        </div>
+        <div>
+          <span className="block text-xs text-[var(--geist-muted)]">
+            Cache TTL
+          </span>
+          <p className="mt-1 font-mono text-xs font-medium text-[var(--geist-foreground)]">
+            hours
+          </p>
+        </div>
       </div>
 
-      {/* SKU List */}
-      <div className="mt-3 flex-1 space-y-2 overflow-y-auto pr-0.5">
+      {/* SKU Grid */}
+      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {snapshot.items.map((item) => (
           <div
             key={item.sku}
-            className="rounded-xl border border-zinc-800/80 bg-zinc-950/50 px-3 py-2.5 transition hover:border-amber-500/30"
+            className="flex flex-col justify-between rounded-lg border border-[var(--geist-border)] bg-[var(--geist-background)] p-4 transition hover:border-[var(--geist-border-strong)]"
           >
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-xs font-semibold text-amber-300">
-                {item.sku}
-              </span>
-              <span className="font-mono text-xs font-semibold text-zinc-100">
-                ${item.unitPrice.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                <span className="ml-1 text-[10px] font-normal text-zinc-500">
-                  /{item.uom}
+            <div>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-mono text-xs font-semibold text-[var(--geist-success)]">
+                  {item.sku}
                 </span>
-              </span>
+                <span className="font-mono text-sm font-semibold text-[var(--geist-foreground)]">
+                  $
+                  {item.unitPrice.toLocaleString('en-US', {
+                    minimumFractionDigits: 2,
+                  })}
+                  <span className="ml-0.5 text-xs font-normal text-[var(--geist-muted)]">
+                    /{item.uom}
+                  </span>
+                </span>
+              </div>
+              <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[var(--geist-secondary)]">
+                {item.description}
+              </p>
             </div>
-            <p className="mt-1 line-clamp-1 text-xs text-zinc-300">
-              {item.description}
-            </p>
-            <div className="mt-1.5 flex items-center justify-between text-[10px] text-zinc-500">
-              <span>{item.category}</span>
-              <span className="rounded bg-zinc-900 px-1.5 py-0.5 font-mono text-zinc-400">
-                ±{item.maxAllowedVariancePct}% policy
+            <div className="mt-3 flex items-center justify-between border-t border-[var(--geist-border)] pt-2.5 text-xs text-[var(--geist-muted)]">
+              <span className="truncate">{item.category}</span>
+              <span className="shrink-0 rounded border border-[var(--geist-border)] bg-[var(--geist-surface)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--geist-foreground)]">
+                ±{item.maxAllowedVariancePct}%
               </span>
             </div>
           </div>
@@ -173,17 +195,9 @@ export async function CatalogPanel() {
       </div>
 
       {/* On-Demand Revalidation Control */}
-      <div className="mt-4 border-t border-zinc-800/80 pt-3">
-        <div className="mb-2 flex items-center justify-between text-[11px] text-zinc-500">
-          <span>
-            Tag: <code className="font-mono text-amber-300/90">erp-catalog</code>
-          </span>
-          <span>
-            TTL: <code className="font-mono text-zinc-300">hours</code>
-          </span>
-        </div>
+      <div className="mt-6 border-t border-[var(--geist-border)] pt-4">
         <CatalogRevalidateButton />
       </div>
-    </aside>
+    </section>
   );
 }

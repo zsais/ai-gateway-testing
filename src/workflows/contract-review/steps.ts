@@ -1,3 +1,4 @@
+import { getVercelOidcToken } from '@vercel/oidc';
 import { generateText, Output } from 'ai';
 import { FatalError, getStepMetadata, RetryableError } from 'workflow';
 import {
@@ -53,9 +54,19 @@ export async function extractContractStep(input: {
       : `Extracting structured SKUs via AI Gateway (${requestedModel})`,
   });
 
-  if (!process.env.AI_GATEWAY_API_KEY && !process.env.VERCEL_OIDC_TOKEN) {
+  let hasGatewayAuth = Boolean(process.env.AI_GATEWAY_API_KEY);
+  if (!hasGatewayAuth) {
+    try {
+      const oidcToken = await getVercelOidcToken();
+      hasGatewayAuth = Boolean(oidcToken);
+    } catch {
+      hasGatewayAuth = false;
+    }
+  }
+
+  if (!hasGatewayAuth) {
     const message =
-      'Missing AI_GATEWAY_API_KEY (or VERCEL_OIDC_TOKEN). Configure AI_GATEWAY_API_KEY in .env.local to execute Vercel AI Gateway extraction.';
+      'Missing AI_GATEWAY_API_KEY or Vercel OIDC token. Configure AI_GATEWAY_API_KEY in .env.local (or enable Vercel OIDC in production) to execute Vercel AI Gateway extraction.';
     await patchStepState(input.runId, 'extract', {
       status: 'failed',
       completedAt: new Date().toISOString(),

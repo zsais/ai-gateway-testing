@@ -61,42 +61,44 @@ export function HitlApprovalCard({ run, onResumed }: HitlApprovalCardProps) {
   }
 
   return (
-    <div className="rounded-2xl border border-amber-500/50 bg-gradient-to-b from-amber-500/12 to-zinc-900/90 p-4 shadow-lg shadow-amber-950/20">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <PauseCircle className="h-5 w-5 text-amber-400" />
-          <h3 className="text-sm font-semibold text-amber-200">
+    <div className="rounded-lg border border-[var(--geist-success-border)] bg-[var(--geist-surface-elevated)] p-6 shadow-[var(--geist-shadow-md)]">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <PauseCircle className="h-5 w-5 text-[var(--geist-success)]" />
+          <h3 className="text-base font-semibold text-[var(--geist-foreground)]">
             Human-in-the-Loop Approval Required
           </h3>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-300">
+        <span className="inline-flex items-center rounded-md border border-[var(--geist-success-border)] bg-[var(--geist-success-bg)] px-2.5 py-1 font-mono text-xs font-medium text-[var(--geist-success)]">
           Durably Suspended · 0 Active CPU
         </span>
       </div>
 
-      <p className="mt-2 text-xs leading-relaxed text-zinc-300">
+      <p className="mt-3 text-sm leading-relaxed text-[var(--geist-muted)]">
         {run.discrepancyReport?.policyReason ||
           'Pricing variance or unlisted SKU exceeded automated approval thresholds.'}{' '}
         Submitting a decision calls{' '}
-        <code className="font-mono text-amber-300">resumeHook()</code> and
-        commits the final audit record across the boundary to GCP Cloud Run.
+        <code className="rounded bg-[var(--geist-surface)] px-1.5 py-0.5 font-mono text-xs text-[var(--geist-foreground)]">
+          resumeHook()
+        </code>{' '}
+        and commits the final audit record across the boundary to GCP Cloud Run.
       </p>
 
       {run.hookToken && (
-        <div className="mt-3 flex items-center gap-2 rounded-lg border border-amber-500/30 bg-zinc-950/80 px-3 py-2 text-[11px]">
-          <KeyRound className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-          <span className="text-zinc-400">Hook Token:</span>
-          <code className="truncate font-mono text-amber-300">
+        <div className="mt-4 flex items-center gap-2 rounded-lg border border-[var(--geist-border)] bg-[var(--geist-surface)] px-3.5 py-2.5 text-xs">
+          <KeyRound className="h-3.5 w-3.5 shrink-0 text-[var(--geist-muted)]" />
+          <span className="text-[var(--geist-muted)]">Hook Token</span>
+          <code className="truncate font-mono text-[var(--geist-foreground)]">
             {run.hookToken}
           </code>
         </div>
       )}
 
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <div>
           <label
             htmlFor="hitl-reviewer"
-            className="block text-[11px] font-medium text-zinc-400"
+            className="block text-xs font-medium text-[var(--geist-secondary)]"
           >
             Approving Analyst
           </label>
@@ -105,13 +107,13 @@ export function HitlApprovalCard({ run, onResumed }: HitlApprovalCardProps) {
             type="text"
             value={reviewer}
             onChange={(e) => setReviewer(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-zinc-700/80 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 outline-none transition focus:border-amber-500/70"
+            className="mt-1.5 w-full rounded-lg border border-[var(--geist-border)] bg-[var(--geist-background)] px-3 py-2 text-sm text-[var(--geist-foreground)] outline-none transition focus:border-[var(--geist-foreground)]"
           />
         </div>
         <div>
           <label
             htmlFor="hitl-note"
-            className="block text-[11px] font-medium text-zinc-400"
+            className="block text-xs font-medium text-[var(--geist-secondary)]"
           >
             Compliance Audit Note (written to GCP)
           </label>
@@ -120,29 +122,29 @@ export function HitlApprovalCard({ run, onResumed }: HitlApprovalCardProps) {
             type="text"
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-zinc-700/80 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 outline-none transition focus:border-amber-500/70"
+            className="mt-1.5 w-full rounded-lg border border-[var(--geist-border)] bg-[var(--geist-background)] px-3 py-2 text-sm text-[var(--geist-foreground)] outline-none transition focus:border-[var(--geist-foreground)]"
           />
         </div>
       </div>
 
       {error && (
-        <div className="mt-3 flex items-center gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+        <div className="mt-4 flex items-center gap-2 rounded-lg border border-[var(--geist-error-border)] bg-[var(--geist-error-bg)] px-3.5 py-2.5 text-xs text-[var(--geist-error)]">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
-      <div className="mt-4 flex flex-wrap items-center gap-2.5">
+      <div className="mt-5 flex flex-wrap items-center gap-3">
         <button
           type="button"
           onClick={() => submitDecision('APPROVE')}
           disabled={Boolean(submitting) || !reviewer.trim() || !note.trim()}
-          className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg border border-amber-400/60 bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--geist-success)] px-4 py-2.5 text-sm font-medium text-[var(--geist-on-accent)] transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--geist-success)] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {submitting === 'APPROVE' ? (
-            <Send className="h-3.5 w-3.5 animate-pulse" />
+            <Send className="h-4 w-4 animate-pulse" />
           ) : (
-            <CheckCircle2 className="h-3.5 w-3.5" />
+            <CheckCircle2 className="h-4 w-4" />
           )}
           {submitting === 'APPROVE'
             ? 'Resuming Workflow...'
@@ -153,9 +155,9 @@ export function HitlApprovalCard({ run, onResumed }: HitlApprovalCardProps) {
           type="button"
           onClick={() => submitDecision('REJECT')}
           disabled={Boolean(submitting) || !reviewer.trim() || !note.trim()}
-          className="inline-flex items-center justify-center gap-2 rounded-lg border border-rose-500/50 bg-rose-500/10 px-4 py-2 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex items-center justify-center gap-2 rounded-lg border border-[var(--geist-error-border)] bg-[var(--geist-error-bg)] px-4 py-2.5 text-sm font-medium text-[var(--geist-error)] transition hover:border-[var(--geist-error)] disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <XCircle className="h-3.5 w-3.5" />
+          <XCircle className="h-4 w-4" />
           {submitting === 'REJECT' ? 'Resuming...' : 'Reject Contract'}
         </button>
       </div>

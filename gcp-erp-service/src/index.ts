@@ -42,7 +42,10 @@ const IS_PROD =
   process.env.NODE_ENV === 'production' || Boolean(process.env.K_SERVICE);
 const DEMO_BOUNDARY_KEY =
   process.env.DEMO_BOUNDARY_KEY || (IS_PROD ? '' : 'cg-demo-boundary-secret');
-const EXPECTED_AUDIENCE = process.env.EXPECTED_AUDIENCE?.trim() || '';
+const EXPECTED_AUDIENCES = (process.env.EXPECTED_AUDIENCE || '')
+  .split(/[,\s;]+/)
+  .map((url) => url.trim().replace(/\/$/, ''))
+  .filter(Boolean);
 const ALLOWED_INVOKER_SA_EMAIL =
   process.env.ALLOWED_INVOKER_SA_EMAIL?.trim().toLowerCase() || '';
 const PORT = Number(process.env.PORT || 8080);
@@ -155,9 +158,13 @@ async function verifyGoogleOidcToken(
   token: string,
   hostHeader: string | undefined
 ): Promise<{ valid: boolean; reason?: string }> {
-  const audience =
-    EXPECTED_AUDIENCE || (hostHeader ? `https://${hostHeader}` : '');
-  if (!audience) {
+  const audience: string | string[] =
+    EXPECTED_AUDIENCES.length > 0
+      ? EXPECTED_AUDIENCES
+      : hostHeader
+        ? `https://${hostHeader}`
+        : '';
+  if (!audience || (Array.isArray(audience) && audience.length === 0)) {
     return { valid: false, reason: 'Unable to determine expected OIDC audience' };
   }
 
