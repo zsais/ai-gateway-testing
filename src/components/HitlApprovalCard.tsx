@@ -37,7 +37,6 @@ export function HitlApprovalCard({ run, onResumed }: HitlApprovalCardProps) {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Analyst-Role': 'procurement-analyst',
         },
         body: JSON.stringify({
           decision,

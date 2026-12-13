@@ -10,17 +10,34 @@ import {
   listRunRecords,
   updateRunRecord,
 } from '@/lib/run-store';
+import {
+  assertSameOriginCsrf,
+  checkRateLimit,
+  getClientIp,
+  verifyRequestDemoSession,
+} from '@/lib/security';
 import { contractReviewWorkflow } from '@/workflows/contract-review';
 
 const StartContractReviewSchema = z.object({
-  rawContractText: z.string().min(20, 'Contract text must be at least 20 characters'),
-  scenarioId: z.string().optional(),
-  scenarioTitle: z.string().optional(),
+  rawContractText: z
+    .string()
+    .min(20, 'Contract text must be at least 20 characters')
+    .max(30_000, 'Contract text exceeds 30,000 character limit'),
+  scenarioId: z.string().max(64).optional(),
+  scenarioTitle: z.string().max(120).optional(),
   simulatePrimaryModelFailure: z.boolean().optional().default(false),
   simulateTransient503: z.boolean().optional().default(false),
 });
 
-export async function GET() {
+export async function GET(request: Request) {
+  const session = await verifyRequestDemoSession(request);
+  if (!session.authorized) {
+    return NextResponse.json(
+      { error: session.reason },
+      { status: session.status, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+
   const [runs, latestAiTelemetry] = await Promise.all([
     listRunRecords(),
     getLatestAiTelemetry(),
@@ -41,6 +58,26 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const session = await verifyRequestDemoSession(request);
+  if (!session.authorized) {
+    return NextResponse.json(
+      { error: session.reason },
+      { status: session.status, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+
+  const csrf = assertSameOriginCsrf(request);
+  if (!csrf.ok) {
+    return NextResponse.json({ error: csrf.reason }, { status: 403 });
+  }
+
+  const rate = checkRateLimit(`contracts:${getClientIp(request)}`, 20, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: 'Rate limit exceeded. Please wait before starting more runs.' },
+      { status: 429, headers: { 'Retry-After': String(rate.retryAfterSec) } }
+    );
+  }
   let rawBody: unknown;
   try {
     rawBody = await request.json();

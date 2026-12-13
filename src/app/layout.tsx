@@ -5,6 +5,14 @@ export const metadata: Metadata = {
   title: 'ContractGuard — Enterprise Contract-Matching & Approval Workbench',
   description:
     'Vercel App, Edge & Durable Workflow layer augmenting a Google Cloud Platform (Cloud Run) Master Pricing Catalog and Compliance Audit system of record.',
+  robots: {
+    index: false,
+    follow: false,
+    googleBot: {
+      index: false,
+      follow: false,
+    },
+  },
 };
 
 export default function RootLayout({

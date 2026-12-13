@@ -1,33 +1,50 @@
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { simulateErpCatalogMutation } from '@/lib/gcp-client';
+import {
+  assertSameOriginCsrf,
+  isProductionDeployment,
+  timingSafeMatch,
+  verifyRequestDemoSession,
+} from '@/lib/security';
 
-// ARCH DECISION: Secured webhook & analyst revalidation endpoint. Calling
-// revalidateTag('erp-catalog', 'max') immediately invalidates the cached GCP
-// catalog component on Vercel without redeploying the application.
+// ARCH DECISION: Secured webhook & authenticated workbench revalidation endpoint.
+// Authorizes either:
+// 1. Machine-to-machine webhooks supplying x-revalidate-secret (constant-time match), or
+// 2. Authenticated demo visitors clicking the workbench revalidation control (same-origin).
 export async function POST(request: Request) {
   const configuredSecret =
-    process.env.REVALIDATE_SECRET || 'cg-revalidate-secret';
+    process.env.REVALIDATE_SECRET?.trim() ||
+    (isProductionDeployment() ? null : 'cg-revalidate-secret');
   const providedSecret = request.headers.get('x-revalidate-secret');
 
-  let body: { demoTrigger?: boolean; simulateErpMutation?: boolean } = {};
+  const isAuthorizedWebhook = await timingSafeMatch(
+    providedSecret,
+    configuredSecret
+  );
+
+  if (!isAuthorizedWebhook) {
+    const session = await verifyRequestDemoSession(request);
+    if (!session.authorized) {
+      return NextResponse.json(
+        { error: 'Unauthorized: valid demo session or x-revalidate-secret required' },
+        { status: session.status, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+
+    const csrf = assertSameOriginCsrf(request);
+    if (!csrf.ok) {
+      return NextResponse.json({ error: csrf.reason }, { status: 403 });
+    }
+  }
+
+  let body: { simulateErpMutation?: boolean } = {};
   try {
     body = (await request.json()) as {
-      demoTrigger?: boolean;
       simulateErpMutation?: boolean;
     };
   } catch {
     // Allow empty POST body when invoked as a webhook with header secret
-  }
-
-  const isAuthorizedWebhook = providedSecret === configuredSecret;
-  const isDemoTrigger = Boolean(body.demoTrigger);
-
-  if (!isAuthorizedWebhook && !isDemoTrigger) {
-    return NextResponse.json(
-      { error: 'Unauthorized: provide valid x-revalidate-secret header' },
-      { status: 401 }
-    );
   }
 
   let erpUpdate: {
@@ -52,10 +69,13 @@ export async function POST(request: Request) {
   revalidateTag('erp-catalog', 'max');
   revalidatePath('/');
 
-  return NextResponse.json({
-    revalidated: true,
-    tag: 'erp-catalog',
-    timestamp: new Date().toISOString(),
-    erpUpdate,
-  });
+  return NextResponse.json(
+    {
+      revalidated: true,
+      tag: 'erp-catalog',
+      timestamp: new Date().toISOString(),
+      erpUpdate,
+    },
+    { headers: { 'Cache-Control': 'no-store' } }
+  );
 }

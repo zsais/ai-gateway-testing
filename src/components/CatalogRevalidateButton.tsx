@@ -29,7 +29,6 @@ export function CatalogRevalidateButton({
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          demoTrigger: true,
           simulateErpMutation: true,
         }),
       });

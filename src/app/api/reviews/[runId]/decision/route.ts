@@ -2,25 +2,42 @@ import { NextResponse } from 'next/server';
 import { resumeHook } from 'workflow/api';
 import { getRunRecord } from '@/lib/run-store';
 import { HumanDecisionPayloadSchema } from '@/lib/schemas';
+import {
+  assertSameOriginCsrf,
+  verifyRequestDemoSession,
+} from '@/lib/security';
+
+const RUN_ID_PATTERN = /^run_[a-z0-9]+_[a-f0-9]{8}$/;
 
 /**
  * Resumes a durably suspended ContractGuard HITL workflow run.
  *
- * ARCH DECISION: Validates analyst authorization & payload schema at the API
- * boundary before calling resumeHook(token, payload) so only authenticated
- * procurement analysts can advance a paused financial approval workflow.
+ * ARCH DECISION: Verifies demo session authentication, same-origin CSRF,
+ * runId format, and Zod payload schema at the API boundary before calling
+ * resumeHook(token, payload).
  */
 export async function POST(
   request: Request,
   context: { params: Promise<{ runId: string }> }
 ) {
-  const { runId } = await context.params;
-
-  const analystRole = request.headers.get('x-analyst-role') || 'procurement-analyst';
-  if (!analystRole.trim()) {
+  const session = await verifyRequestDemoSession(request);
+  if (!session.authorized) {
     return NextResponse.json(
-      { error: 'Unauthorized: missing analyst identity header' },
-      { status: 401 }
+      { error: session.reason },
+      { status: session.status, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+
+  const csrf = assertSameOriginCsrf(request);
+  if (!csrf.ok) {
+    return NextResponse.json({ error: csrf.reason }, { status: 403 });
+  }
+
+  const { runId } = await context.params;
+  if (!RUN_ID_PATTERN.test(runId)) {
+    return NextResponse.json(
+      { error: 'Invalid workflow run ID format' },
+      { status: 400 }
     );
   }
 
