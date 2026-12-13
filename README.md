@@ -16,7 +16,7 @@ flowchart LR
     REVAL["POST /api/revalidate\nrevalidateTag('erp-catalog', 'max')"]
     WF["contractReviewWorkflow\n('use workflow' + createHook)"]
     STEPS["Workflow Steps ('use step')\n1. extractContractStep\n2. fetchErpPricingStep\n3. evaluateDiscrepanciesStep\n5. commitAuditRecordStep"]
-    GW["Vercel AI Gateway\nPrimary: google/gemini-2.5-flash\nFallbacks: anthropic/claude-sonnet-4.5, openai/gpt-5-nano"]
+    GW["Vercel AI Gateway\nPrimary: google/gemini-3.8-flash\nFallbacks: anthropic/claude-sonnet-4.5, openai/gpt-5-nano"]
     OIDC["gcp-client.ts\nVercel OIDC JWT -> GCP STS WIF\n(or X-Demo-Boundary-Key in dev)"]
   end
 
@@ -97,29 +97,18 @@ npm run dev:all
 
 ---
 
-## Production Deployment Guide
+## Production Deployment Guide (Hardened)
 
-### 1. Deploy `/gcp-erp-service` to Google Cloud Run
+### 1. Deploy `/gcp-erp-service` & Configure Workload Identity Federation
+Run the idempotent provisioning script against your GCP project:
 ```bash
-gcloud run deploy contractguard-erp \
-  --source ./gcp-erp-service \
-  --region us-central1 \
-  --no-allow-unauthenticated
+GCP_PROJECT_ID=<your-gcp-project-id> VERCEL_TEAM_SLUG=<your-vercel-team> bash scripts/setup-gcp-wif.sh
 ```
+This deploys `contractguard-erp` to Cloud Run (`--no-allow-unauthenticated`, non-root multi-stage container, in-container Google OIDC ID token verification, `--max-instances=1`) with a zero-role runtime SA, a dedicated `roles/run.invoker` SA, and a Workload Identity Provider locked via CEL to `owner:<your-vercel-team>:project:contractguard:environment:production`.
 
-### 2. Configure GCP Workload Identity Federation (Keyless Vercel OIDC)
-1. Create a Workload Identity Pool and OIDC Provider in GCP trusting your Vercel team issuer (`https://oidc.vercel.com/<team-slug>`).
-2. Create a GCP Service Account with `roles/run.invoker` on `contractguard-erp`.
-3. Grant the Workload Identity Pool principal `roles/iam.serviceAccountTokenCreator` on that Service Account.
-
-### 3. Deploy to Vercel
-Set the following environment variables in your Vercel project settings and deploy:
-- `AI_GATEWAY_API_KEY` (or rely on Vercel OIDC AI Gateway authentication)
-- `GCP_ERP_BASE_URL` (your Cloud Run HTTPS URL)
-- `GCP_AUTH_MODE=oidc`
-- `GCP_PROJECT_NUMBER`, `GCP_WIF_POOL_ID`, `GCP_WIF_PROVIDER_ID`, `GCP_SERVICE_ACCOUNT_EMAIL`
-- `REVALIDATE_SECRET`
+### 2. Deploy to Vercel
+Ensure **Automatically expose System Environment Variables** (exposing `VERCEL_DEPLOYMENT_ID` for Vercel Workflows) and **Vercel OIDC Token (Team Issuer)** are enabled in Vercel Project Settings, set the required production environment variables (`DEMO_ACCESS_CODE`, `REVALIDATE_SECRET`, `GCP_ERP_BASE_URL`, `GCP_AUTH_MODE=oidc`, `GCP_PROJECT_NUMBER`, `GCP_WIF_POOL_ID`, `GCP_WIF_PROVIDER_ID`, `GCP_SERVICE_ACCOUNT_EMAIL`), and deploy via remote build (never `--prebuilt`):
 
 ```bash
-vercel deploy --prod
+VERCEL_TEAM_SLUG=<your-vercel-team> bash scripts/deploy-vercel.sh
 ```

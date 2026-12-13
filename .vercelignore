@@ -1,0 +1,9 @@
+gcp-erp-service/
+.env
+.env.local
+.env.*.local
+.git/
+.swc/
+.workflow/
+scripts/verify-security.mjs
+SPEC.md
