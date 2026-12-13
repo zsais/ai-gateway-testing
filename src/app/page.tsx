@@ -1,4 +1,5 @@
 import { Suspense } from 'react';
+import { connection } from 'next/server';
 import { CatalogPanel } from '@/components/CatalogPanel';
 import { WorkbenchClient } from '@/components/WorkbenchClient';
 import { getAuthTelemetry } from '@/lib/gcp-client';
@@ -33,9 +34,11 @@ function WorkbenchSkeleton() {
   );
 }
 
-// ARCH DECISION: Dynamic run state streams inside <Suspense> while <CatalogPanel />
-// is independently cached via Next.js 16 Cache Components ('use cache' + cacheTag).
+// ARCH DECISION: Dynamic run state streams inside <Suspense> at request time
+// via `await connection()`, while <CatalogPanel /> is independently cached via
+// Next.js 16 Cache Components ('use cache' + cacheTag).
 async function DynamicWorkbenchShell() {
+  await connection();
   const [runs, latestAiTelemetry] = await Promise.all([
     listRunRecords(),
     getLatestAiTelemetry(),

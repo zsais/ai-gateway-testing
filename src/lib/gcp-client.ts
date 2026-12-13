@@ -4,7 +4,9 @@ import type {
   AuditReceipt,
   ErpCatalogResponse,
   ErpMatchResponse,
+  WorkflowRunRecord,
 } from '@/lib/schemas';
+import { isProductionDeployment } from '@/lib/security';
 
 export type GcpAuthMode = 'oidc' | 'dev';
 
@@ -16,11 +18,37 @@ export interface AuthTelemetry {
   serviceAccountEmail?: string;
 }
 
+const REQUEST_TIMEOUT_MS = 10_000;
+
 export function getGcpErpBaseUrl(): string {
-  return (process.env.GCP_ERP_BASE_URL || 'http://localhost:8080').replace(
-    /\/$/,
-    ''
-  );
+  const configured = process.env.GCP_ERP_BASE_URL?.trim();
+
+  if (isProductionDeployment()) {
+    if (!configured) {
+      throw new Error(
+        'GCP_ERP_BASE_URL must be configured in production deployments.'
+      );
+    }
+    let parsed: URL;
+    try {
+      parsed = new URL(configured);
+    } catch {
+      throw new Error('GCP_ERP_BASE_URL must be a valid HTTPS URL.');
+    }
+    if (
+      parsed.protocol !== 'https:' ||
+      parsed.hostname === 'localhost' ||
+      parsed.hostname === '127.0.0.1' ||
+      parsed.hostname === '::1'
+    ) {
+      throw new Error(
+        'GCP_ERP_BASE_URL must use a public https:// Cloud Run endpoint in production.'
+      );
+    }
+    return configured.replace(/\/$/, '');
+  }
+
+  return (configured || 'http://localhost:8080').replace(/\/$/, '');
 }
 
 export function getAuthTelemetry(): AuthTelemetry {
@@ -32,6 +60,17 @@ export function getAuthTelemetry(): AuthTelemetry {
       process.env.GCP_WIF_PROVIDER_ID &&
       process.env.GCP_SERVICE_ACCOUNT_EMAIL
   );
+
+  // ARCH DECISION: Redact internal Cloud Run hostname and service account email
+  // from browser-facing telemetry in production.
+  if (isProductionDeployment()) {
+    return {
+      mode,
+      label: mode === 'oidc' ? 'OIDC WIF' : 'Misconfigured (OIDC Required)',
+      targetUrl: 'gcp-cloud-run://contractguard-erp (IAM Protected)',
+      wifConfigured,
+    };
+  }
 
   return {
     mode,
@@ -104,6 +143,13 @@ async function buildBoundaryHeaders(): Promise<Record<string, string>> {
     process.env.GCP_AUTH_MODE === 'oidc' ? 'oidc' : 'dev';
   const baseUrl = getGcpErpBaseUrl();
 
+  // Fail closed in production: never allow downgrade to shared-secret dev mode
+  if (isProductionDeployment() && mode !== 'oidc') {
+    throw new Error(
+      'Production deployments require GCP_AUTH_MODE=oidc. Shared-secret dev fallback is disabled.'
+    );
+  }
+
   if (mode === 'oidc') {
     const idToken = await mintCloudRunIdToken(baseUrl);
     return {
@@ -113,7 +159,7 @@ async function buildBoundaryHeaders(): Promise<Record<string, string>> {
     };
   }
 
-  // ARCH DECISION: Local / zero-friction demo fallback using a shared header
+  // ARCH DECISION: Local / zero-friction dev fallback using a shared header
   // so local development can exercise the real HTTP boundary without GCP IAM setup.
   const demoKey = process.env.DEMO_BOUNDARY_KEY || 'cg-demo-boundary-secret';
   return {
@@ -131,6 +177,7 @@ export async function fetchErpCatalog(): Promise<ErpCatalogResponse> {
     method: 'GET',
     headers,
     cache: 'no-store',
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
 
   if (!res.ok) {
@@ -155,6 +202,7 @@ export async function simulateErpCatalogMutation(): Promise<{
     method: 'POST',
     headers,
     cache: 'no-store',
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
 
   if (!res.ok) {
@@ -179,6 +227,7 @@ export async function matchErpCatalogSkus(payload: {
     headers,
     body: JSON.stringify(payload),
     cache: 'no-store',
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
 
   if (!res.ok) {
@@ -204,6 +253,7 @@ export async function postErpAuditRecord(
     headers,
     body: JSON.stringify(payload),
     cache: 'no-store',
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
 
   if (!res.ok) {
@@ -211,4 +261,74 @@ export async function postErpAuditRecord(
   }
 
   return res.json();
+}
+
+// =============================================================================
+// Cross-Instance Workflow Run Store over the Authenticated GCP Cloud Run Boundary
+// =============================================================================
+
+export async function listRemoteRuns(): Promise<WorkflowRunRecord[]> {
+  const baseUrl = getGcpErpBaseUrl();
+  const headers = await buildBoundaryHeaders();
+
+  const res = await fetch(`${baseUrl}/runs`, {
+    method: 'GET',
+    headers,
+    cache: 'no-store',
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+
+  if (!res.ok) {
+    throw new Error(`GCP ERP GET /runs failed with HTTP ${res.status}`);
+  }
+
+  const data = (await res.json()) as { runs?: WorkflowRunRecord[] };
+  return Array.isArray(data.runs) ? data.runs : [];
+}
+
+export async function getRemoteRun(
+  runId: string
+): Promise<WorkflowRunRecord | null> {
+  const baseUrl = getGcpErpBaseUrl();
+  const headers = await buildBoundaryHeaders();
+
+  const res = await fetch(`${baseUrl}/runs/${encodeURIComponent(runId)}`, {
+    method: 'GET',
+    headers,
+    cache: 'no-store',
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    throw new Error(`GCP ERP GET /runs/${runId} failed with HTTP ${res.status}`);
+  }
+
+  return (await res.json()) as WorkflowRunRecord;
+}
+
+export async function putRemoteRun(
+  record: WorkflowRunRecord
+): Promise<WorkflowRunRecord> {
+  const baseUrl = getGcpErpBaseUrl();
+  const headers = await buildBoundaryHeaders();
+
+  const res = await fetch(
+    `${baseUrl}/runs/${encodeURIComponent(record.runId)}`,
+    {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify(record),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    }
+  );
+
+  if (!res.ok) {
+    throw new Error(
+      `GCP ERP PUT /runs/${record.runId} failed with HTTP ${res.status}`
+    );
+  }
+
+  return (await res.json()) as WorkflowRunRecord;
 }

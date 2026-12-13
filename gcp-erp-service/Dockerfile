@@ -1,16 +1,26 @@
-# Standalone GCP Cloud Run container for ContractGuard ERP System of Record
-FROM node:22-alpine AS base
+# Multi-stage hardened Cloud Run container for ContractGuard ERP System of Record
+FROM node:22-alpine AS builder
 WORKDIR /app
 
-COPY package.json package-lock.json* ./
-RUN npm install --omit=dev
+COPY package.json package-lock.json ./
+RUN npm ci
 
 COPY tsconfig.json ./
 COPY src ./src
+RUN npm run build
+
+FROM node:22-alpine AS runner
+WORKDIR /app
 
 ENV NODE_ENV=production
 ENV PORT=8080
 
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+
+COPY --from=builder /app/dist ./dist
+
+USER node
 EXPOSE 8080
 
-CMD ["npx", "tsx", "src/index.ts"]
+CMD ["node", "dist/index.js"]

@@ -1,24 +1,37 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import {
+  getRemoteRun,
+  listRemoteRuns,
+  putRemoteRun,
+} from '@/lib/gcp-client';
 import type {
   AiGatewayTelemetry,
   StepStatus,
   WorkflowRunRecord,
   WorkflowStepEvent,
 } from '@/lib/schemas';
+import { isProductionDeployment } from '@/lib/security';
 
 /**
- * Lightweight durable-enough run metadata store for MVP UI polling.
+ * Cross-instance workflow run metadata store.
  *
- * ARCH DECISION: Persist workflow run snapshots atomically to /tmp JSON rather
- * than a module-level Map so Next.js 16 route handlers and Workflow SDK step
- * invocations share consistent state across worker module boundaries in dev
- * and warm serverless containers.
+ * ARCH DECISION:
+ * - In production on Vercel (multi-instance Fluid Compute), persist workflow run
+ *   snapshots over the authenticated GCP Cloud Run ERP boundary (`/runs`) so
+ *   route handlers, polling requests, and Workflow SDK step workers all read
+ *   consistent state with zero extra third-party database vendors.
+ * - In local development (or offline `next build` prerendering), fall back cleanly
+ *   to `/tmp/contractguard-runs.json` with restrictive `0o600` permissions.
  */
 const STORE_PATH = path.join('/tmp', 'contractguard-runs.json');
 
 interface StoreFile {
   runs: WorkflowRunRecord[];
+}
+
+function shouldUseRemoteStore(): boolean {
+  return isProductionDeployment() && Boolean(process.env.GCP_ERP_BASE_URL);
 }
 
 export function createInitialSteps(): WorkflowStepEvent[] {
@@ -56,7 +69,7 @@ export function createInitialSteps(): WorkflowStepEvent[] {
   ];
 }
 
-async function readStore(): Promise<StoreFile> {
+async function readLocalStore(): Promise<StoreFile> {
   try {
     const raw = await fs.readFile(STORE_PATH, 'utf8');
     const parsed = JSON.parse(raw) as StoreFile;
@@ -69,31 +82,52 @@ async function readStore(): Promise<StoreFile> {
   return { runs: [] };
 }
 
-async function writeStore(store: StoreFile): Promise<void> {
+async function writeLocalStore(store: StoreFile): Promise<void> {
   const tmpPath = `${STORE_PATH}.${process.pid}.${Date.now()}.tmp`;
-  await fs.writeFile(tmpPath, JSON.stringify(store, null, 2), 'utf8');
+  await fs.writeFile(tmpPath, JSON.stringify(store, null, 2), {
+    encoding: 'utf8',
+    mode: 0o600,
+  });
   await fs.rename(tmpPath, STORE_PATH);
 }
 
 export async function createRunRecord(
   record: WorkflowRunRecord
 ): Promise<WorkflowRunRecord> {
-  const store = await readStore();
+  if (shouldUseRemoteStore()) {
+    return await putRemoteRun(record);
+  }
+
+  const store = await readLocalStore();
   store.runs.unshift(record);
   store.runs = store.runs.slice(0, 30);
-  await writeStore(store);
+  await writeLocalStore(store);
   return record;
 }
 
 export async function listRunRecords(): Promise<WorkflowRunRecord[]> {
-  const store = await readStore();
+  if (shouldUseRemoteStore()) {
+    try {
+      return await listRemoteRuns();
+    } catch (err) {
+      // Allow offline `next build` prerendering to succeed gracefully
+      console.warn('[run-store] Remote listRuns unavailable, returning empty:', err);
+      return [];
+    }
+  }
+
+  const store = await readLocalStore();
   return store.runs;
 }
 
 export async function getRunRecord(
   runId: string
 ): Promise<WorkflowRunRecord | null> {
-  const store = await readStore();
+  if (shouldUseRemoteStore()) {
+    return await getRemoteRun(runId);
+  }
+
+  const store = await readLocalStore();
   return store.runs.find((r) => r.runId === runId) ?? null;
 }
 
@@ -101,7 +135,17 @@ export async function updateRunRecord(
   runId: string,
   updater: (current: WorkflowRunRecord) => WorkflowRunRecord
 ): Promise<WorkflowRunRecord | null> {
-  const store = await readStore();
+  if (shouldUseRemoteStore()) {
+    const existing = await getRemoteRun(runId);
+    if (!existing) return null;
+    const updated = updater({
+      ...existing,
+      updatedAt: new Date().toISOString(),
+    });
+    return await putRemoteRun(updated);
+  }
+
+  const store = await readLocalStore();
   const idx = store.runs.findIndex((r) => r.runId === runId);
   if (idx === -1) return null;
 
@@ -110,7 +154,7 @@ export async function updateRunRecord(
     updatedAt: new Date().toISOString(),
   });
   store.runs[idx] = updated;
-  await writeStore(store);
+  await writeLocalStore(store);
   return updated;
 }
 

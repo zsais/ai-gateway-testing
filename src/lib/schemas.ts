@@ -17,12 +17,12 @@ export const ExtractedLineItemSchema = z.object({
 });
 
 export const ExtractedContractSchema = z.object({
-  vendorName: z.string().describe('Legal or trade name of the vendor'),
-  contractId: z.string().describe('Contract or addendum reference identifier'),
-  effectiveDate: z.string().describe('Contract effective date (ISO YYYY-MM-DD if present)'),
-  expirationDate: z.string().describe('Contract expiration or renewal date'),
-  slaSummary: z.string().describe('Concise 1-sentence summary of SLA / delivery commitments'),
-  lineItems: z.array(ExtractedLineItemSchema).min(1),
+  vendorName: z.string().max(200).describe('Legal or trade name of the vendor'),
+  contractId: z.string().max(100).describe('Contract or addendum reference identifier'),
+  effectiveDate: z.string().max(64).describe('Contract effective date (ISO YYYY-MM-DD if present)'),
+  expirationDate: z.string().max(64).describe('Contract expiration or renewal date'),
+  slaSummary: z.string().max(500).describe('Concise 1-sentence summary of SLA / delivery commitments'),
+  lineItems: z.array(ExtractedLineItemSchema).min(1).max(100),
 });
 
 export type ExtractedLineItem = z.infer<typeof ExtractedLineItemSchema>;
@@ -93,8 +93,8 @@ export type DiscrepancyReport = z.infer<typeof DiscrepancyReportSchema>;
 
 export const HumanDecisionPayloadSchema = z.object({
   decision: z.enum(['APPROVE', 'REJECT']),
-  reviewer: z.string().min(2, 'Reviewer name is required'),
-  note: z.string().min(1, 'Audit note is required'),
+  reviewer: z.string().min(2, 'Reviewer name is required').max(120),
+  note: z.string().min(1, 'Audit note is required').max(1000),
 });
 
 export type HumanDecisionPayload = z.infer<typeof HumanDecisionPayloadSchema>;

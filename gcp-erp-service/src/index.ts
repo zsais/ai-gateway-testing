@@ -1,14 +1,16 @@
 import { serve } from '@hono/node-server';
+import { OAuth2Client } from 'google-auth-library';
 import { Hono } from 'hono';
-import { cors } from 'hono/cors';
+import { bodyLimit } from 'hono/body-limit';
 import crypto from 'node:crypto';
+import { z } from 'zod';
 
 /**
- * ContractGuard GCP ERP System of Record Stub (Cloud Run Ready)
+ * ContractGuard GCP ERP System of Record (Hardened Cloud Run Service)
  *
- * ARCH DECISION: Keep master pricing catalog + compliance audit ledger in a
- * separate deployable service behind a real HTTP network boundary so the demo
- * proves Vercel augments an existing GCP estate rather than replacing it.
+ * ARCH DECISION: Keep master pricing catalog, compliance audit ledger, and
+ * cross-instance workflow run metadata behind a private Cloud Run IAM boundary
+ * with in-container Google OIDC ID token verification (defense in depth).
  */
 
 export interface CatalogItem {
@@ -36,9 +38,20 @@ export interface AuditRecord {
   recordedAt: string;
 }
 
+const IS_PROD =
+  process.env.NODE_ENV === 'production' || Boolean(process.env.K_SERVICE);
 const DEMO_BOUNDARY_KEY =
-  process.env.DEMO_BOUNDARY_KEY || 'cg-demo-boundary-secret';
+  process.env.DEMO_BOUNDARY_KEY || (IS_PROD ? '' : 'cg-demo-boundary-secret');
+const EXPECTED_AUDIENCE = process.env.EXPECTED_AUDIENCE?.trim() || '';
+const ALLOWED_INVOKER_SA_EMAIL =
+  process.env.ALLOWED_INVOKER_SA_EMAIL?.trim().toLowerCase() || '';
 const PORT = Number(process.env.PORT || 8080);
+
+const MAX_AUDIT_RECORDS = 100;
+const MAX_RUN_RECORDS = 50;
+const MAX_TRANSIENT_TRACKERS = 200;
+
+const oauthClient = new OAuth2Client();
 
 let catalogVersion = 1;
 let catalogUpdatedAt = new Date().toISOString();
@@ -126,67 +139,130 @@ const masterCatalog: CatalogItem[] = [
   },
 ];
 
-// Tracks transient 503 retry simulation counts per runId
+// Bounded in-memory stores
 const transientAttemptCounter = new Map<string, number>();
-
-// In-memory immutable compliance audit ledger
 const auditLedger: AuditRecord[] = [];
+const runRecords = new Map<string, Record<string, unknown>>();
+
+function constantTimeMatch(a: string | undefined, b: string): boolean {
+  if (!a || !b) return false;
+  const hashA = crypto.createHash('sha256').update(a).digest();
+  const hashB = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+async function verifyGoogleOidcToken(
+  token: string,
+  hostHeader: string | undefined
+): Promise<{ valid: boolean; reason?: string }> {
+  const audience =
+    EXPECTED_AUDIENCE || (hostHeader ? `https://${hostHeader}` : '');
+  if (!audience) {
+    return { valid: false, reason: 'Unable to determine expected OIDC audience' };
+  }
+
+  try {
+    const ticket = await oauthClient.verifyIdToken({
+      idToken: token,
+      audience,
+    });
+    const payload = ticket.getPayload();
+    if (!payload) {
+      return { valid: false, reason: 'Empty OIDC token payload' };
+    }
+    if (ALLOWED_INVOKER_SA_EMAIL) {
+      const email = payload.email?.toLowerCase();
+      if (!payload.email_verified || email !== ALLOWED_INVOKER_SA_EMAIL) {
+        return {
+          valid: false,
+          reason: 'Token principal does not match ALLOWED_INVOKER_SA_EMAIL',
+        };
+      }
+    }
+    return { valid: true };
+  } catch (err) {
+    return {
+      valid: false,
+      reason: err instanceof Error ? err.message : 'OIDC token verification failed',
+    };
+  }
+}
+
+const CatalogMatchSchema = z.object({
+  runId: z.string().min(1).max(120).optional().default('anonymous-run'),
+  skus: z.array(z.string().min(1).max(80)).max(100).default([]),
+  simulateTransient503: z.boolean().optional().default(false),
+});
+
+const AuditPayloadSchema = z.object({
+  runId: z.string().min(1).max(120),
+  contractId: z.string().min(1).max(120),
+  vendorName: z.string().min(1).max(200),
+  decision: z.enum(['AUTO_APPROVED', 'APPROVED', 'REJECTED']),
+  reviewer: z.string().min(1).max(120),
+  note: z.string().min(1).max(1500),
+  maxAbsVariancePct: z.number().finite(),
+  unknownSkuCount: z.number().int().min(0),
+  totalContractValue: z.number().finite().min(0),
+});
+
+const RunRecordSchema = z
+  .object({
+    runId: z.string().regex(/^run_[a-z0-9]+_[a-f0-9]{8}$/),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  })
+  .passthrough();
 
 const app = new Hono();
 
-app.use('*', cors());
+// Reject oversized request bodies across all routes
+app.use(
+  '*',
+  bodyLimit({
+    maxSize: 64 * 1024,
+    onError: (c) => c.json({ error: 'Payload too large (max 64KB)' }, 413),
+  })
+);
 
-// ARCH DECISION: Enforce boundary authentication on all ERP routes except /health.
-// In production on Cloud Run, Google IAM validates the OIDC ID Token in the
-// Authorization: Bearer header before traffic reaches the container; in local dev,
-// X-Demo-Boundary-Key provides zero-friction shared-secret verification.
-app.use('/catalog/*', async (c, next) => {
-  const authHeader = c.req.header('authorization');
-  const demoKey = c.req.header('x-demo-boundary-key');
-
-  const hasBearer = Boolean(authHeader?.startsWith('Bearer '));
-  const hasValidDemoKey = demoKey === DEMO_BOUNDARY_KEY;
-
-  if (!hasBearer && !hasValidDemoKey) {
-    return c.json(
-      {
-        error: 'Unauthorized across GCP ERP boundary',
-        hint: 'Provide Authorization: Bearer <GCP OIDC ID Token> or X-Demo-Boundary-Key',
-      },
-      401
-    );
+// ARCH DECISION: Server-to-server boundary — no browser CORS in production,
+// and enforce authentication on every route except minimal GET /health.
+app.use('*', async (c, next) => {
+  if (c.req.path === '/health' && c.req.method === 'GET') {
+    await next();
+    return;
   }
-  await next();
-});
 
-app.use('/catalog', async (c, next) => {
-  const authHeader = c.req.header('authorization');
-  const demoKey = c.req.header('x-demo-boundary-key');
-  const hasBearer = Boolean(authHeader?.startsWith('Bearer '));
-  const hasValidDemoKey = demoKey === DEMO_BOUNDARY_KEY;
-
-  if (!hasBearer && !hasValidDemoKey) {
-    return c.json(
-      {
-        error: 'Unauthorized across GCP ERP boundary',
-        hint: 'Provide Authorization: Bearer <GCP OIDC ID Token> or X-Demo-Boundary-Key',
-      },
-      401
+  if (IS_PROD) {
+    const authHeader = c.req.header('authorization');
+    if (!authHeader?.startsWith('Bearer ')) {
+      return c.json(
+        { error: 'Unauthorized: Bearer Google OIDC ID token required' },
+        401
+      );
+    }
+    const token = authHeader.slice('Bearer '.length).trim();
+    const verification = await verifyGoogleOidcToken(
+      token,
+      c.req.header('host')
     );
+    if (!verification.valid) {
+      console.warn(
+        `[gcp-erp-service] Rejected OIDC token: ${verification.reason}`
+      );
+      return c.json({ error: 'Unauthorized: invalid OIDC token' }, 401);
+    }
+    await next();
+    return;
   }
-  await next();
-});
 
-app.use('/audit', async (c, next) => {
-  const authHeader = c.req.header('authorization');
+  // Local dev mode: allow constant-time X-Demo-Boundary-Key
   const demoKey = c.req.header('x-demo-boundary-key');
-  const hasBearer = Boolean(authHeader?.startsWith('Bearer '));
-  const hasValidDemoKey = demoKey === DEMO_BOUNDARY_KEY;
-
-  if (!hasBearer && !hasValidDemoKey) {
+  if (!constantTimeMatch(demoKey, DEMO_BOUNDARY_KEY)) {
     return c.json(
       {
-        error: 'Unauthorized across GCP ERP boundary',
+        error: 'Unauthorized across local GCP ERP boundary',
+        hint: 'Provide valid X-Demo-Boundary-Key in local dev mode',
       },
       401
     );
@@ -195,14 +271,7 @@ app.use('/audit', async (c, next) => {
 });
 
 app.get('/health', (c) => {
-  return c.json({
-    status: 'ok',
-    service: 'contractguard-gcp-erp-service',
-    region: process.env.K_SERVICE ? 'gcp-cloud-run' : 'local-cloud-run-stub',
-    catalogVersion,
-    auditCount: auditLedger.length,
-    timestamp: new Date().toISOString(),
-  });
+  return c.json({ status: 'ok' });
 });
 
 app.get('/catalog', (c) => {
@@ -237,18 +306,25 @@ app.post('/catalog/simulate-update', (c) => {
 });
 
 app.post('/catalog/match', async (c) => {
-  const body = (await c.req.json()) as {
-    runId?: string;
-    skus?: string[];
-    simulateTransient503?: boolean;
-  };
+  let rawBody: unknown;
+  try {
+    rawBody = await c.req.json();
+  } catch {
+    return c.json({ error: 'Invalid JSON body' }, 400);
+  }
 
-  const runId = body.runId || 'anonymous-run';
-  const skus = Array.isArray(body.skus) ? body.skus : [];
-  const simulateTransient503 = Boolean(body.simulateTransient503);
+  const parsed = CatalogMatchSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return c.json({ error: 'Invalid match request payload' }, 400);
+  }
 
+  const { runId, skus, simulateTransient503 } = parsed.data;
   const attempt = (transientAttemptCounter.get(runId) ?? 0) + 1;
   transientAttemptCounter.set(runId, attempt);
+  if (transientAttemptCounter.size > MAX_TRANSIENT_TRACKERS) {
+    const oldest = transientAttemptCounter.keys().next().value;
+    if (oldest) transientAttemptCounter.delete(oldest);
+  }
 
   // ARCH DECISION: Deterministically fail attempts 1 and 2 with HTTP 503 when
   // chaos mode is enabled so Vercel Workflow SDK's durable step retry recovers
@@ -259,7 +335,8 @@ app.post('/catalog/match', async (c) => {
     );
     return c.json(
       {
-        error: 'GCP Cloud Spanner read replica temporarily unavailable (simulated 503)',
+        error:
+          'GCP Cloud Spanner read replica temporarily unavailable (simulated 503)',
         code: 'ERP_TRANSIENT_503',
         runId,
         attempt,
@@ -294,8 +371,19 @@ app.post('/catalog/match', async (c) => {
 });
 
 app.post('/audit', async (c) => {
-  const body = (await c.req.json()) as Omit<AuditRecord, 'auditId' | 'recordedAt'>;
+  let rawBody: unknown;
+  try {
+    rawBody = await c.req.json();
+  } catch {
+    return c.json({ error: 'Invalid JSON body' }, 400);
+  }
 
+  const parsed = AuditPayloadSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return c.json({ error: 'Invalid audit payload' }, 400);
+  }
+
+  const body = parsed.data;
   const record: AuditRecord = {
     auditId: `GCP-AUD-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
     runId: body.runId,
@@ -311,6 +399,10 @@ app.post('/audit', async (c) => {
   };
 
   auditLedger.unshift(record);
+  if (auditLedger.length > MAX_AUDIT_RECORDS) {
+    auditLedger.length = MAX_AUDIT_RECORDS;
+  }
+
   console.log(
     `[gcp-erp-service] Audit committed: ${record.auditId} | contract=${record.contractId} | decision=${record.decision}`
   );
@@ -325,8 +417,52 @@ app.get('/audit', (c) => {
   });
 });
 
+// =============================================================================
+// Bounded Workflow Run Metadata Store (Zero-Extra-Vendor Multi-Instance State)
+// =============================================================================
+
+app.get('/runs', (c) => {
+  const runs = Array.from(runRecords.values()).sort((a, b) =>
+    String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? ''))
+  );
+  return c.json({ runs: runs.slice(0, 30) });
+});
+
+app.get('/runs/:runId', (c) => {
+  const runId = c.req.param('runId');
+  const record = runRecords.get(runId);
+  if (!record) {
+    return c.json({ error: 'Run not found' }, 404);
+  }
+  return c.json(record);
+});
+
+app.put('/runs/:runId', async (c) => {
+  const runId = c.req.param('runId');
+  let rawBody: unknown;
+  try {
+    rawBody = await c.req.json();
+  } catch {
+    return c.json({ error: 'Invalid JSON body' }, 400);
+  }
+
+  const parsed = RunRecordSchema.safeParse(rawBody);
+  if (!parsed.success || parsed.data.runId !== runId) {
+    return c.json({ error: 'Invalid workflow run record' }, 400);
+  }
+
+  runRecords.delete(runId);
+  runRecords.set(runId, parsed.data);
+  if (runRecords.size > MAX_RUN_RECORDS) {
+    const oldest = runRecords.keys().next().value;
+    if (oldest) runRecords.delete(oldest);
+  }
+
+  return c.json(parsed.data);
+});
+
 console.log(
-  `[gcp-erp-service] Starting GCP ERP System of Record stub on http://localhost:${PORT}`
+  `[gcp-erp-service] Starting hardened GCP ERP service on port ${PORT} (prod=${IS_PROD})`
 );
 
 serve({
