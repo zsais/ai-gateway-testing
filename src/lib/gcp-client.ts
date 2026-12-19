@@ -6,9 +6,15 @@ import type {
   ErpMatchResponse,
   WorkflowRunRecord,
 } from '@/lib/schemas';
-import { isProductionDeployment } from '@/lib/security';
+import {
+  mockFetchErpCatalog,
+  mockMatchErpCatalogSkus,
+  mockPostErpAuditRecord,
+  mockSimulateErpCatalogMutation,
+} from '@/lib/mock-erp';
+import { isMockErpAllowed, isProductionDeployment } from '@/lib/security';
 
-export type GcpAuthMode = 'oidc' | 'dev';
+export type GcpAuthMode = 'oidc' | 'dev' | 'mock';
 
 export interface AuthTelemetry {
   mode: GcpAuthMode;
@@ -19,6 +25,17 @@ export interface AuthTelemetry {
 }
 
 const REQUEST_TIMEOUT_MS = 10_000;
+
+export function getGcpAuthMode(): GcpAuthMode {
+  const raw = process.env.GCP_AUTH_MODE?.trim().toLowerCase();
+  if (raw === 'oidc') return 'oidc';
+  if (raw === 'mock') return 'mock';
+  return 'dev';
+}
+
+export function isMockErpMode(): boolean {
+  return getGcpAuthMode() === 'mock' && isMockErpAllowed();
+}
 
 export function getGcpErpBaseUrl(): string {
   const configured = process.env.GCP_ERP_BASE_URL?.trim();
@@ -52,14 +69,22 @@ export function getGcpErpBaseUrl(): string {
 }
 
 export function getAuthTelemetry(): AuthTelemetry {
-  const mode: GcpAuthMode =
-    process.env.GCP_AUTH_MODE === 'oidc' ? 'oidc' : 'dev';
+  const mode = getGcpAuthMode();
   const wifConfigured = Boolean(
     process.env.GCP_PROJECT_NUMBER &&
       process.env.GCP_WIF_POOL_ID &&
       process.env.GCP_WIF_PROVIDER_ID &&
       process.env.GCP_SERVICE_ACCOUNT_EMAIL
   );
+
+  if (isMockErpMode()) {
+    return {
+      mode: 'mock',
+      label: 'Mock ERP (Preview)',
+      targetUrl: 'mock://in-process-erp (Preview)',
+      wifConfigured: false,
+    };
+  }
 
   // ARCH DECISION: Redact internal Cloud Run hostname and service account email
   // from browser-facing telemetry in production.
@@ -139,14 +164,13 @@ async function mintCloudRunIdToken(targetAudience: string): Promise<string> {
 }
 
 async function buildBoundaryHeaders(): Promise<Record<string, string>> {
-  const mode: GcpAuthMode =
-    process.env.GCP_AUTH_MODE === 'oidc' ? 'oidc' : 'dev';
+  const mode = getGcpAuthMode();
   const baseUrl = getGcpErpBaseUrl();
 
-  // Fail closed in production: never allow downgrade to shared-secret dev mode
+  // Fail closed in production: never allow downgrade to shared-secret dev or mock mode
   if (isProductionDeployment() && mode !== 'oidc') {
     throw new Error(
-      'Production deployments require GCP_AUTH_MODE=oidc. Shared-secret dev fallback is disabled.'
+      'Production deployments require GCP_AUTH_MODE=oidc. Shared-secret dev and mock fallbacks are disabled.'
     );
   }
 
@@ -170,6 +194,10 @@ async function buildBoundaryHeaders(): Promise<Record<string, string>> {
 }
 
 export async function fetchErpCatalog(): Promise<ErpCatalogResponse> {
+  if (isMockErpMode()) {
+    return mockFetchErpCatalog();
+  }
+
   const baseUrl = getGcpErpBaseUrl();
   const headers = await buildBoundaryHeaders();
 
@@ -195,6 +223,10 @@ export async function simulateErpCatalogMutation(): Promise<{
   adjustedSku: string;
   newUnitPrice: number;
 }> {
+  if (isMockErpMode()) {
+    return mockSimulateErpCatalogMutation();
+  }
+
   const baseUrl = getGcpErpBaseUrl();
   const headers = await buildBoundaryHeaders();
 
@@ -219,6 +251,10 @@ export async function matchErpCatalogSkus(payload: {
   skus: string[];
   simulateTransient503: boolean;
 }): Promise<ErpMatchResponse> {
+  if (isMockErpMode()) {
+    return mockMatchErpCatalogSkus(payload);
+  }
+
   const baseUrl = getGcpErpBaseUrl();
   const headers = await buildBoundaryHeaders();
 
@@ -245,6 +281,10 @@ export async function matchErpCatalogSkus(payload: {
 export async function postErpAuditRecord(
   payload: Omit<AuditReceipt, 'auditId' | 'recordedAt'>
 ): Promise<AuditReceipt> {
+  if (isMockErpMode()) {
+    return mockPostErpAuditRecord(payload);
+  }
+
   const baseUrl = getGcpErpBaseUrl();
   const headers = await buildBoundaryHeaders();
 

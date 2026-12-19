@@ -29,7 +29,7 @@ import { HitlApprovalCard } from './HitlApprovalCard';
 import { ThemeToggle } from './ThemeToggle';
 
 interface AuthTelemetryClient {
-  mode: 'oidc' | 'dev';
+  mode: 'oidc' | 'dev' | 'mock';
   label: string;
   targetUrl: string;
   wifConfigured: boolean;

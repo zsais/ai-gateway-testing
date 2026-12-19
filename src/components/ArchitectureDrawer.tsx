@@ -15,7 +15,7 @@ import type { AiGatewayTelemetry } from '@/lib/schemas';
 import { CatalogRevalidateButton } from './CatalogRevalidateButton';
 
 interface AuthTelemetryClient {
-  mode: 'oidc' | 'dev';
+  mode: 'oidc' | 'dev' | 'mock';
   label: string;
   targetUrl: string;
   wifConfigured: boolean;
