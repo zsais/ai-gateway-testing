@@ -1,6 +1,11 @@
 import { getVercelOidcToken } from '@vercel/oidc';
 import { generateText, Output } from 'ai';
-import { FatalError, getStepMetadata, RetryableError } from 'workflow';
+import {
+  FatalError,
+  getStepMetadata,
+  getWritable,
+  RetryableError,
+} from 'workflow';
 import {
   matchErpCatalogSkus,
   postErpAuditRecord,
@@ -14,12 +19,68 @@ import {
   ExtractedContractSchema,
   type HumanDecisionPayload,
   type LineItemVariance,
+  type StepStatus,
+  type WorkflowRunRecord,
+  type WorkflowStepEvent,
+  type WorkflowStreamEvent,
 } from '@/lib/schemas';
 
 const PRIMARY_MODEL = 'google/gemini-3.8-flash';
 const SIMULATED_FAILURE_MODEL = 'google/gemini-simulated-outage-model';
 const FALLBACK_MODELS = ['anthropic/claude-sonnet-4.5', 'openai/gpt-5-nano'];
 const VARIANCE_THRESHOLD_PCT = 5;
+
+type RunPatch = Extract<WorkflowStreamEvent, { type: 'run_patch' }>['patch'];
+type StepPatch = Partial<WorkflowStepEvent> & { status?: StepStatus };
+
+async function emitStreamEvent(event: WorkflowStreamEvent): Promise<void> {
+  try {
+    const writer = getWritable<WorkflowStreamEvent>().getWriter();
+    try {
+      await writer.write(event);
+    } finally {
+      writer.releaseLock();
+    }
+  } catch (err) {
+    console.warn('[workflow-stream] write skipped:', err);
+  }
+}
+
+async function closeWorkflowStream(): Promise<void> {
+  try {
+    const writer = getWritable<WorkflowStreamEvent>().getWriter();
+    try {
+      await writer.close();
+    } finally {
+      writer.releaseLock();
+    }
+  } catch {
+    // Stream may already be closed or unavailable outside workflow runtime
+  }
+}
+
+async function syncRunPatch(runId: string, patch: RunPatch): Promise<void> {
+  const updatedAt = new Date().toISOString();
+  await Promise.all([
+    updateRunRecord(runId, (r: WorkflowRunRecord) => ({
+      ...r,
+      ...patch,
+    })),
+    emitStreamEvent({ type: 'run_patch', patch, updatedAt }),
+  ]);
+}
+
+async function syncStepPatch(
+  runId: string,
+  stepId: WorkflowStepEvent['id'],
+  patch: StepPatch
+): Promise<void> {
+  const updatedAt = new Date().toISOString();
+  await Promise.all([
+    patchStepState(runId, stepId, patch),
+    emitStreamEvent({ type: 'step_patch', stepId, patch, updatedAt }),
+  ]);
+}
 
 /**
  * Step 1: Structured Contract Extraction via Vercel AI SDK + AI Gateway.
@@ -40,12 +101,9 @@ export async function extractContractStep(input: {
     ? SIMULATED_FAILURE_MODEL
     : PRIMARY_MODEL;
 
-  await updateRunRecord(input.runId, (r) => ({
-    ...r,
-    status: 'EXTRACTING',
-  }));
+  await syncRunPatch(input.runId, { status: 'EXTRACTING' });
 
-  await patchStepState(input.runId, 'extract', {
+  await syncStepPatch(input.runId, 'extract', {
     status: 'running',
     attempts: 1,
     startedAt: new Date(startedAt).toISOString(),
@@ -67,17 +125,17 @@ export async function extractContractStep(input: {
   if (!hasGatewayAuth) {
     const message =
       'Missing AI_GATEWAY_API_KEY or Vercel OIDC token. Configure AI_GATEWAY_API_KEY in .env.local (or enable Vercel OIDC in production) to execute Vercel AI Gateway extraction.';
-    await patchStepState(input.runId, 'extract', {
+    await syncStepPatch(input.runId, 'extract', {
       status: 'failed',
       completedAt: new Date().toISOString(),
       durationMs: Date.now() - startedAt,
       detail: message,
     });
-    await updateRunRecord(input.runId, (r) => ({
-      ...r,
+    await syncRunPatch(input.runId, {
       status: 'FAILED',
       errorMessage: message,
-    }));
+    });
+    await closeWorkflowStream();
     throw new FatalError(message);
   }
 
@@ -107,8 +165,7 @@ export async function extractContractStep(input: {
     const fallbackTriggered =
       input.simulatePrimaryModelFailure || servedModel !== requestedModel;
 
-    await updateRunRecord(input.runId, (r) => ({
-      ...r,
+    await syncRunPatch(input.runId, {
       extractedContract: extracted,
       aiTelemetry: {
         requestedModel,
@@ -120,9 +177,9 @@ export async function extractContractStep(input: {
         completionTokens: result.usage?.outputTokens,
         totalTokens: result.usage?.totalTokens,
       },
-    }));
+    });
 
-    await patchStepState(input.runId, 'extract', {
+    await syncStepPatch(input.runId, 'extract', {
       status: 'completed',
       completedAt: new Date().toISOString(),
       durationMs,
@@ -140,17 +197,17 @@ export async function extractContractStep(input: {
         ? 'AI Gateway contract extraction failed. Check server logs for details.'
         : rawMessage;
     console.error('[extractContractStep] failed:', rawMessage);
-    await patchStepState(input.runId, 'extract', {
+    await syncStepPatch(input.runId, 'extract', {
       status: 'failed',
       completedAt: new Date().toISOString(),
       durationMs: Date.now() - startedAt,
       detail: safeMessage,
     });
-    await updateRunRecord(input.runId, (r) => ({
-      ...r,
+    await syncRunPatch(input.runId, {
       status: 'FAILED',
       errorMessage: safeMessage,
-    }));
+    });
+    await closeWorkflowStream();
     throw err;
   }
 }
@@ -173,12 +230,9 @@ export async function fetchErpPricingStep(input: {
   const attempt = metadata.attempt;
   const startedAt = Date.now();
 
-  await updateRunRecord(input.runId, (r) => ({
-    ...r,
-    status: 'MATCHING_ERP',
-  }));
+  await syncRunPatch(input.runId, { status: 'MATCHING_ERP' });
 
-  await patchStepState(input.runId, 'erp_match', {
+  await syncStepPatch(input.runId, 'erp_match', {
     status: attempt > 1 ? 'retrying' : 'running',
     attempts: attempt,
     startedAt: new Date(startedAt).toISOString(),
@@ -197,8 +251,7 @@ export async function fetchErpPricingStep(input: {
 
     const durationMs = Date.now() - startedAt;
 
-    await updateRunRecord(input.runId, (r) => ({
-      ...r,
+    await syncRunPatch(input.runId, {
       erpMatch: {
         catalogVersion: matchResponse.catalogVersion,
         attemptsRequired: matchResponse.attemptsRequired,
@@ -206,9 +259,9 @@ export async function fetchErpPricingStep(input: {
           matchResponse.recoveredFromTransientFailure,
         matchedAt: matchResponse.matchedAt,
       },
-    }));
+    });
 
-    await patchStepState(input.runId, 'erp_match', {
+    await syncStepPatch(input.runId, 'erp_match', {
       status: 'completed',
       attempts: Math.max(attempt, matchResponse.attemptsRequired),
       completedAt: new Date().toISOString(),
@@ -225,7 +278,7 @@ export async function fetchErpPricingStep(input: {
       err instanceof Error ? err.message : 'GCP ERP catalog match failed';
 
     if (status === 503 || status === 429) {
-      await patchStepState(input.runId, 'erp_match', {
+      await syncStepPatch(input.runId, 'erp_match', {
         status: 'retrying',
         attempts: attempt,
         detail: `HTTP ${status} from GCP ERP (attempt ${attempt}) — Workflow SDK scheduling durable retry`,
@@ -239,18 +292,18 @@ export async function fetchErpPricingStep(input: {
         : rawMessage;
     console.error('[fetchErpPricingStep] failed:', rawMessage);
 
-    await patchStepState(input.runId, 'erp_match', {
+    await syncStepPatch(input.runId, 'erp_match', {
       status: 'failed',
       attempts: attempt,
       completedAt: new Date().toISOString(),
       durationMs: Date.now() - startedAt,
       detail: safeMessage,
     });
-    await updateRunRecord(input.runId, (r) => ({
-      ...r,
+    await syncRunPatch(input.runId, {
       status: 'FAILED',
       errorMessage: safeMessage,
-    }));
+    });
+    await closeWorkflowStream();
     throw err;
   }
 }
@@ -267,12 +320,9 @@ export async function evaluateDiscrepanciesStep(input: {
 
   const startedAt = Date.now();
 
-  await updateRunRecord(input.runId, (r) => ({
-    ...r,
-    status: 'EVALUATING_POLICY',
-  }));
+  await syncRunPatch(input.runId, { status: 'EVALUATING_POLICY' });
 
-  await patchStepState(input.runId, 'evaluate', {
+  await syncStepPatch(input.runId, 'evaluate', {
     status: 'running',
     attempts: 1,
     startedAt: new Date(startedAt).toISOString(),
@@ -370,12 +420,9 @@ export async function evaluateDiscrepanciesStep(input: {
 
   const durationMs = Date.now() - startedAt;
 
-  await updateRunRecord(input.runId, (r) => ({
-    ...r,
-    discrepancyReport: report,
-  }));
+  await syncRunPatch(input.runId, { discrepancyReport: report });
 
-  await patchStepState(input.runId, 'evaluate', {
+  await syncStepPatch(input.runId, 'evaluate', {
     status: 'completed',
     completedAt: new Date().toISOString(),
     durationMs,
@@ -383,7 +430,7 @@ export async function evaluateDiscrepanciesStep(input: {
   });
 
   if (!needsApproval) {
-    await patchStepState(input.runId, 'hitl', {
+    await syncStepPatch(input.runId, 'hitl', {
       status: 'skipped',
       detail: 'Auto-approved within ±5% policy threshold — no human gate required',
     });
@@ -402,13 +449,12 @@ export async function markAwaitingHumanReviewStep(input: {
 }): Promise<void> {
   'use step';
 
-  await updateRunRecord(input.runId, (r) => ({
-    ...r,
+  await syncRunPatch(input.runId, {
     status: 'AWAITING_HUMAN_REVIEW',
     hookToken: input.hookToken,
-  }));
+  });
 
-  await patchStepState(input.runId, 'hitl', {
+  await syncStepPatch(input.runId, 'hitl', {
     status: 'waiting_hitl',
     attempts: 1,
     startedAt: new Date().toISOString(),
@@ -427,15 +473,14 @@ export async function recordHumanDecisionStep(input: {
 
   const decidedAt = new Date().toISOString();
 
-  await updateRunRecord(input.runId, (r) => ({
-    ...r,
+  await syncRunPatch(input.runId, {
     humanDecision: {
       ...input.decision,
       decidedAt,
     },
-  }));
+  });
 
-  await patchStepState(input.runId, 'hitl', {
+  await syncStepPatch(input.runId, 'hitl', {
     status: 'completed',
     completedAt: decidedAt,
     detail: `${input.decision.decision} by ${input.decision.reviewer}`,
@@ -457,12 +502,9 @@ export async function commitAuditRecordStep(input: {
 
   const startedAt = Date.now();
 
-  await updateRunRecord(input.runId, (r) => ({
-    ...r,
-    status: 'COMMITTING_AUDIT',
-  }));
+  await syncRunPatch(input.runId, { status: 'COMMITTING_AUDIT' });
 
-  await patchStepState(input.runId, 'audit', {
+  await syncStepPatch(input.runId, 'audit', {
     status: 'running',
     attempts: 1,
     startedAt: new Date(startedAt).toISOString(),
@@ -483,18 +525,19 @@ export async function commitAuditRecordStep(input: {
 
   const durationMs = Date.now() - startedAt;
 
-  await patchStepState(input.runId, 'audit', {
+  await syncStepPatch(input.runId, 'audit', {
     status: 'completed',
     completedAt: new Date().toISOString(),
     durationMs,
     detail: `Committed ${receipt.auditId} to GCP Audit Ledger`,
   });
 
-  await updateRunRecord(input.runId, (r) => ({
-    ...r,
+  await syncRunPatch(input.runId, {
     status: 'COMPLETED',
     auditReceipt: receipt,
-  }));
+  });
+
+  await closeWorkflowStream();
 
   return receipt;
 }

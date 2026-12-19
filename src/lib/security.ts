@@ -17,6 +17,14 @@ export function isVercelRuntime(): boolean {
   return process.env.VERCEL === '1';
 }
 
+export function isVercelPreviewDeployment(): boolean {
+  return process.env.VERCEL_ENV === 'preview';
+}
+
+export function isMockErpAllowed(): boolean {
+  return !isProductionDeployment() || isVercelPreviewDeployment();
+}
+
 export function getDemoAccessCode(): string | null {
   const code = process.env.DEMO_ACCESS_CODE?.trim();
   return code && code.length > 0 ? code : null;

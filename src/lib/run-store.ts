@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
   getRemoteRun,
+  isMockErpMode,
   listRemoteRuns,
   putRemoteRun,
 } from '@/lib/gcp-client';
@@ -21,8 +22,9 @@ import { isProductionDeployment } from '@/lib/security';
  *   snapshots over the authenticated GCP Cloud Run ERP boundary (`/runs`) so
  *   route handlers, polling requests, and Workflow SDK step workers all read
  *   consistent state with zero extra third-party database vendors.
- * - In local development (or offline `next build` prerendering), fall back cleanly
- *   to `/tmp/contractguard-runs.json` with restrictive `0o600` permissions.
+ * - In local development (or offline `next build` prerendering, or Vercel Preview
+ *   with `GCP_AUTH_MODE=mock`), fall back cleanly to `/tmp/contractguard-runs.json`
+ *   with restrictive `0o600` permissions.
  */
 const STORE_PATH = path.join('/tmp', 'contractguard-runs.json');
 
@@ -31,7 +33,11 @@ interface StoreFile {
 }
 
 function shouldUseRemoteStore(): boolean {
-  return isProductionDeployment() && Boolean(process.env.GCP_ERP_BASE_URL);
+  return (
+    isProductionDeployment() &&
+    !isMockErpMode() &&
+    Boolean(process.env.GCP_ERP_BASE_URL)
+  );
 }
 
 export function createInitialSteps(): WorkflowStepEvent[] {

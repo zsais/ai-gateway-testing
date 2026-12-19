@@ -175,3 +175,29 @@ export interface WorkflowRunRecord {
   auditReceipt?: AuditReceipt;
   errorMessage?: string;
 }
+
+export type WorkflowStreamEvent =
+  | {
+      type: 'run_patch';
+      patch: Partial<
+        Pick<
+          WorkflowRunRecord,
+          | 'status'
+          | 'extractedContract'
+          | 'aiTelemetry'
+          | 'erpMatch'
+          | 'discrepancyReport'
+          | 'hookToken'
+          | 'humanDecision'
+          | 'auditReceipt'
+          | 'errorMessage'
+        >
+      >;
+      updatedAt: string;
+    }
+  | {
+      type: 'step_patch';
+      stepId: WorkflowStepEvent['id'];
+      patch: Partial<WorkflowStepEvent> & { status?: StepStatus };
+      updatedAt: string;
+    };

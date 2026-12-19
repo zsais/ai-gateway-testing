@@ -12,14 +12,14 @@
     "dev:all": "concurrently -n gcp,web -c yellow,cyan \"npm --prefix gcp-erp-service run dev\" \"npm run dev\""
   },
   "dependencies": {
-    "@vercel/oidc": "^3.0.0",
-    "ai": "^6.0.345",
+    "@vercel/oidc": "^6.0.4",
+    "ai": "^7.1.14",
     "google-auth-library": "^10.0.0",
     "lucide-react": "^0.511.0",
-    "next": "^16.0.0",
+    "next": "^16.5.3",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "workflow": "latest",
+    "workflow": "^5.13.0",
     "zod": "^3.24.0"
   },
   "devDependencies": {
