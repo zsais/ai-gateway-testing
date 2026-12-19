@@ -21,7 +21,7 @@ function CatalogSkeleton() {
 
 function WorkbenchSkeleton() {
   return (
-    <div className="min-h-screen bg-[var(--geist-background)]">
+    <div className="min-h-dvh bg-[var(--geist-background)]">
       <div className="h-16 border-b border-[var(--geist-border)] bg-[var(--geist-surface)]" />
       <div className="mx-auto max-w-4xl animate-pulse space-y-8 px-4 py-8 sm:px-6">
         <div className="space-y-3 border-b border-[var(--geist-border)] pb-6">

@@ -328,9 +328,9 @@ export function WorkbenchClient({
   }
 
   return (
-    <div className="min-h-screen bg-[var(--geist-background)] text-[var(--geist-foreground)]">
-      {/* Sticky Geist Header */}
-      <header className="sticky top-0 z-30 border-b border-[var(--geist-border)] bg-[var(--geist-header-bg)] backdrop-blur-md">
+    <div className="min-h-dvh bg-[var(--geist-background)] text-[var(--geist-foreground)]">
+      {/* Fixed Geist Header (avoids iPadOS/WebKit sticky + backdrop-blur scroll desync) */}
+      <header className="fixed inset-x-0 top-0 z-30 border-b border-[var(--geist-border)] bg-[var(--geist-background)]">
         <div className="mx-auto flex h-16 max-w-4xl items-center justify-between gap-4 px-4 sm:px-6">
           {/* Vercel-style Monochrome Brand Lockup */}
           <div className="flex items-center gap-3">
@@ -383,8 +383,8 @@ export function WorkbenchClient({
         </div>
       </header>
 
-      {/* Main Centered Container (max-w-4xl mx-auto) */}
-      <main className="mx-auto max-w-4xl space-y-8 px-4 py-8 sm:px-6">
+      {/* Main Centered Container (max-w-4xl mx-auto, pt-24 clears fixed 64px header) */}
+      <main className="mx-auto max-w-4xl space-y-8 px-4 pt-24 pb-8 sm:px-6">
         {/* Page Heading & Live Telemetry Strip */}
         <section className="flex flex-col justify-between gap-4 border-b border-[var(--geist-border)] pb-6 sm:flex-row sm:items-end">
           <div>
