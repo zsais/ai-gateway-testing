@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Play,
   SlidersHorizontal,
@@ -23,6 +23,7 @@ import type {
   RunStatus,
   WorkflowRunRecord,
   WorkflowStepEvent,
+  WorkflowStreamEvent,
 } from '@/lib/schemas';
 import { ArchitectureDrawer } from './ArchitectureDrawer';
 import { HitlApprovalCard } from './HitlApprovalCard';
@@ -114,6 +115,37 @@ export function WorkbenchClient({
   const [isStarting, setIsStarting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
+  const streamSourcesRef = useRef<Map<string, EventSource>>(new Map());
+
+  const applyStreamEvent = useCallback(
+    (runId: string, event: WorkflowStreamEvent) => {
+      if (event.type === 'run_patch' && event.patch.aiTelemetry) {
+        setLatestAiTelemetry(event.patch.aiTelemetry);
+      }
+
+      setRuns((prev) =>
+        prev.map((run) => {
+          if (run.runId !== runId) return run;
+          if (event.type === 'run_patch') {
+            return {
+              ...run,
+              ...event.patch,
+              updatedAt: event.updatedAt,
+            };
+          }
+          return {
+            ...run,
+            updatedAt: event.updatedAt,
+            steps: run.steps.map((step) =>
+              step.id === event.stepId ? { ...step, ...event.patch } : step
+            ),
+          };
+        })
+      );
+    },
+    []
+  );
+
   const fetchRuns = useCallback(async () => {
     try {
       const res = await fetch('/api/contracts', { cache: 'no-store' });
@@ -123,18 +155,101 @@ export function WorkbenchClient({
         authTelemetry: AuthTelemetryClient;
         latestAiTelemetry: AiGatewayTelemetry | null;
       };
-      setRuns(data.runs);
+      setRuns((prev) => {
+        // Preserve any runs currently being streamed live in client state so a
+        // stale /tmp snapshot in Preview mock mode never overwrites live stream updates.
+        const activeStreamRunIds = new Set(
+          prev
+            .filter(
+              (r) =>
+                r.workflowRunId &&
+                streamSourcesRef.current.has(r.workflowRunId)
+            )
+            .map((r) => r.runId)
+        );
+        if (activeStreamRunIds.size === 0) return data.runs;
+        const prevById = new Map(prev.map((r) => [r.runId, r]));
+        const merged = data.runs.map((r) =>
+          activeStreamRunIds.has(r.runId) ? (prevById.get(r.runId) ?? r) : r
+        );
+        for (const localRun of prev) {
+          if (
+            activeStreamRunIds.has(localRun.runId) &&
+            !merged.some((r) => r.runId === localRun.runId)
+          ) {
+            merged.unshift(localRun);
+          }
+        }
+        return merged;
+      });
       setAuthTelemetry(data.authTelemetry);
-      setLatestAiTelemetry(data.latestAiTelemetry);
+      if (data.latestAiTelemetry) {
+        setLatestAiTelemetry(data.latestAiTelemetry);
+      }
     } catch {
       // Transient polling errors ignored
     }
   }, []);
 
-  const hasInFlightRuns = useMemo(
+  // Subscribe to Vercel Workflow Streams (getRun().getReadable() via SSE) for
+  // every non-terminal run that has a workflowRunId.
+  useEffect(() => {
+    const activeSources = streamSourcesRef.current;
+    const activeWorkflowIds = new Set<string>();
+
+    for (const run of runs) {
+      const wfId = run.workflowRunId;
+      if (!wfId) continue;
+      if (run.status === 'COMPLETED' || run.status === 'FAILED') continue;
+
+      activeWorkflowIds.add(wfId);
+      if (activeSources.has(wfId)) continue;
+
+      const source = new EventSource(
+        `/api/workflows/${encodeURIComponent(wfId)}/stream`
+      );
+      activeSources.set(wfId, source);
+
+      source.onmessage = (msg) => {
+        try {
+          const event = JSON.parse(msg.data) as WorkflowStreamEvent;
+          applyStreamEvent(run.runId, event);
+        } catch {
+          // Ignore malformed chunk
+        }
+      };
+
+      source.addEventListener('done', () => {
+        source.close();
+        activeSources.delete(wfId);
+      });
+    }
+
+    // Close streams for runs that have reached COMPLETED or FAILED
+    for (const [wfId, source] of activeSources.entries()) {
+      if (!activeWorkflowIds.has(wfId)) {
+        source.close();
+        activeSources.delete(wfId);
+      }
+    }
+  }, [runs, applyStreamEvent]);
+
+  // Clean up all open Workflow Streams on unmount
+  useEffect(() => {
+    const activeSources = streamSourcesRef.current;
+    return () => {
+      for (const source of activeSources.values()) {
+        source.close();
+      }
+      activeSources.clear();
+    };
+  }, []);
+
+  const hasUnstreamedInFlightRuns = useMemo(
     () =>
       runs.some(
         (r) =>
+          !r.workflowRunId &&
           r.status !== 'COMPLETED' &&
           r.status !== 'FAILED' &&
           r.status !== 'AWAITING_HUMAN_REVIEW'
@@ -142,14 +257,14 @@ export function WorkbenchClient({
     [runs]
   );
 
-  // Poll rapidly while a workflow is actively executing
+  // Fallback polling only if an in-flight run lacks a workflowRunId
   useEffect(() => {
-    if (!hasInFlightRuns) return;
+    if (!hasUnstreamedInFlightRuns) return;
     const timer = setInterval(() => {
       void fetchRuns();
     }, 1000);
     return () => clearInterval(timer);
-  }, [hasInFlightRuns, fetchRuns]);
+  }, [hasUnstreamedInFlightRuns, fetchRuns]);
 
   const activeRun = useMemo(() => {
     if (!runs.length) return null;
@@ -188,6 +303,7 @@ export function WorkbenchClient({
 
       const data = (await res.json()) as {
         runId?: string;
+        workflowRunId?: string;
         run?: WorkflowRunRecord;
         error?: string;
       };
@@ -196,10 +312,12 @@ export function WorkbenchClient({
         throw new Error(data.error || `Failed to start workflow (${res.status})`);
       }
 
-      setRuns((prev) => [data.run!, ...prev]);
-      setSelectedRunId(data.run.runId);
-      // Kick immediate refresh to catch early step transitions
-      setTimeout(() => void fetchRuns(), 450);
+      const newRun: WorkflowRunRecord = {
+        ...data.run,
+        workflowRunId: data.run.workflowRunId ?? data.workflowRunId,
+      };
+      setRuns((prev) => [newRun, ...prev]);
+      setSelectedRunId(newRun.runId);
     } catch (err) {
       setSubmitError(
         err instanceof Error ? err.message : 'Unable to start contract review'

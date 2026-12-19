@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { resumeHook } from 'workflow/api';
+import { getHookByToken, resumeHook } from 'workflow/api';
+import { z } from 'zod';
 import { getRunRecord } from '@/lib/run-store';
 import { HumanDecisionPayloadSchema } from '@/lib/schemas';
 import {
@@ -7,14 +8,21 @@ import {
   verifyRequestDemoSession,
 } from '@/lib/security';
 
-const RUN_ID_PATTERN = /^run_[a-z0-9]+_[a-f0-9]{8}$/;
+const RUN_ID_PATTERN = /^run_[a-z0-9]+_([a-f0-9]{8})$/;
+const HOOK_TOKEN_PATTERN = /^review:[a-zA-Z0-9_-]+:([a-f0-9]{8})$/;
+
+const DecisionRequestSchema = HumanDecisionPayloadSchema.extend({
+  hookToken: z.string().regex(HOOK_TOKEN_PATTERN).optional(),
+});
 
 /**
  * Resumes a durably suspended ContractGuard HITL workflow run.
  *
  * ARCH DECISION: Verifies demo session authentication, same-origin CSRF,
  * runId format, and Zod payload schema at the API boundary before calling
- * resumeHook(token, payload).
+ * resumeHook(token, payload). When running without a remote run store (e.g.,
+ * Vercel Preview mock mode), resolves the durable hook directly from Vercel
+ * Workflows via getHookByToken() after verifying the runKey matches runId.
  */
 export async function POST(
   request: Request,
@@ -34,29 +42,14 @@ export async function POST(
   }
 
   const { runId } = await context.params;
-  if (!RUN_ID_PATTERN.test(runId)) {
+  const runIdMatch = RUN_ID_PATTERN.exec(runId);
+  if (!runIdMatch) {
     return NextResponse.json(
       { error: 'Invalid workflow run ID format' },
       { status: 400 }
     );
   }
-
-  const run = await getRunRecord(runId);
-  if (!run) {
-    return NextResponse.json(
-      { error: `Workflow run ${runId} not found` },
-      { status: 404 }
-    );
-  }
-
-  if (run.status !== 'AWAITING_HUMAN_REVIEW' || !run.hookToken) {
-    return NextResponse.json(
-      {
-        error: `Run ${runId} is not awaiting human review (current status: ${run.status})`,
-      },
-      { status: 409 }
-    );
-  }
+  const expectedRunKey = runIdMatch[1];
 
   let rawBody: unknown;
   try {
@@ -68,7 +61,7 @@ export async function POST(
     );
   }
 
-  const parsed = HumanDecisionPayloadSchema.safeParse(rawBody);
+  const parsed = DecisionRequestSchema.safeParse(rawBody);
   if (!parsed.success) {
     return NextResponse.json(
       { error: 'Invalid decision payload', details: parsed.error.flatten() },
@@ -76,13 +69,62 @@ export async function POST(
     );
   }
 
-  await resumeHook(run.hookToken, parsed.data);
-
-  return NextResponse.json({
-    resumed: true,
-    runId,
-    hookToken: run.hookToken,
+  const decisionPayload = {
     decision: parsed.data.decision,
     reviewer: parsed.data.reviewer,
-  });
+    note: parsed.data.note,
+  };
+
+  const run = await getRunRecord(runId);
+  if (run && run.status === 'AWAITING_HUMAN_REVIEW' && run.hookToken) {
+    await resumeHook(run.hookToken, decisionPayload);
+
+    return NextResponse.json({
+      resumed: true,
+      runId,
+      hookToken: run.hookToken,
+      decision: decisionPayload.decision,
+      reviewer: decisionPayload.reviewer,
+    });
+  }
+
+  // Resolve the durable hook directly from Vercel Workflows via getHookByToken()
+  // (handles cross-instance Preview/mock deployments where /tmp is not shared).
+  const providedHookToken = parsed.data.hookToken;
+  const tokenMatch = providedHookToken
+    ? HOOK_TOKEN_PATTERN.exec(providedHookToken)
+    : null;
+  if (providedHookToken && tokenMatch && tokenMatch[1] === expectedRunKey) {
+    try {
+      const hook = await getHookByToken(providedHookToken);
+      await resumeHook(hook, decisionPayload);
+
+      return NextResponse.json({
+        resumed: true,
+        runId,
+        hookToken: providedHookToken,
+        decision: decisionPayload.decision,
+        reviewer: decisionPayload.reviewer,
+      });
+    } catch {
+      return NextResponse.json(
+        { error: `Active HITL hook not found for run ${runId}` },
+        { status: 404 }
+      );
+    }
+  }
+
+  if (run) {
+    return NextResponse.json(
+      {
+        error: `Run ${runId} is not awaiting human review (current status: ${run.status})`,
+      },
+      { status: 409 }
+    );
+  }
+
+  return NextResponse.json(
+    { error: `Workflow run ${runId} not found` },
+    { status: 404 }
+  );
 }

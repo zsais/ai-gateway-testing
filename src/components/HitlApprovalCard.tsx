@@ -42,6 +42,7 @@ export function HitlApprovalCard({ run, onResumed }: HitlApprovalCardProps) {
           decision,
           reviewer: reviewer.trim(),
           note: note.trim(),
+          hookToken: run.hookToken,
         }),
       });
 
